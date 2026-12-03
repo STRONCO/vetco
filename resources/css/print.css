@@ -1,0 +1,50 @@
+/* ==========================================================================
+   VETCO — Impresión Oficial Multi-Página Fluida (2 o más páginas)
+   Aislada y protegida contra modo oscuro / morado beta
+   ========================================================================== */
+
+.print-only {
+    display: none;
+}
+
+@media print {
+    @page {
+        size: letter portrait;
+        margin: 10mm;
+    }
+
+    html,
+    html[data-theme],
+    body {
+        color-scheme: light !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif !important;
+        font-size: 9pt !important;
+        line-height: 1.28 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .no-print,
+    aside,
+    header,
+    nav,
+    dialog {
+        display: none !important;
+    }
+
+    .print-only {
+        display: block !important;
+    }
+
+    thead {
+        display: table-header-group;
+    }
+
+    tr,
+    .keep-together {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
