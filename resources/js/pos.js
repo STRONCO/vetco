@@ -1457,7 +1457,8 @@ export function initPosApp() {
 
         try {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(endpoints.storeOwner, {
+            const doFetch = typeof window.vetcoFetch === 'function' ? window.vetcoFetch : fetch;
+            const res = await doFetch(endpoints.storeOwner, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -1494,9 +1495,11 @@ export function initPosApp() {
             }
             closeQuickOwnerModal();
             showInlineSuccess(data.message || 'Propietario registrado y seleccionado.');
-        } catch (_) {
+        } catch (err) {
             if (elQuickOwnerError) {
-                elQuickOwnerError.textContent = 'Error de conexión al registrar el cliente.';
+                elQuickOwnerError.textContent = err?.name === 'AbortError'
+                    ? 'La conexión tardó demasiado. Revisa tu internet e intenta de nuevo.'
+                    : 'Error de conexión al registrar el cliente.';
                 elQuickOwnerError.classList.remove('hidden');
             }
         } finally {
@@ -2034,7 +2037,8 @@ export function initPosApp() {
 
         try {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const res = await fetch(elForm.action, {
+            const doFetch = typeof window.vetcoFetch === 'function' ? window.vetcoFetch : fetch;
+            const res = await doFetch(elForm.action, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -2066,8 +2070,12 @@ export function initPosApp() {
                     window.open(payload.invoice.print_url, '_blank', 'noopener');
                 }
             }
-        } catch (_) {
-            showInlineFlash('Error de conexión al registrar la venta.');
+        } catch (err) {
+            showInlineFlash(
+                err?.name === 'AbortError'
+                    ? 'La conexión tardó demasiado (más de 20 s). Revisa tu internet y vuelve a intentar; tu carrito sigue guardado en borrador.'
+                    : 'Error de conexión al registrar la venta.'
+            );
             elSubmitBtn.innerHTML = originalHtml;
             syncPaymentValidation();
         }

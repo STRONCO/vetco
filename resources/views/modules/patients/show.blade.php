@@ -6,21 +6,38 @@
 @section('content')
     <div class="space-y-6">
         <div class="vetco-card relative overflow-hidden p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <x-ui.species-watermark :species="$patient->species" :breed="$patient->breed" size="lg" />
+            <x-ui.species-watermark
+                :species="$patient->species"
+                :breed="$patient->breed"
+                :avatar-url="$patient->avatarUrl()"
+                :visual-mode="$patient->resolvedCardVisualMode()"
+                size="lg"
+                photo-fit="compact"
+            />
 
             <div class="relative z-10 space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">
                     <h2 class="text-2xl font-extrabold">{{ $patient->name }}</h2>
-                    <span class="vetco-badge" style="background: var(--brand-primary-soft); color: var(--brand-primary);">{{ $patient->species }}</span>
+                    @if(! $patient->is_active)
+                        <x-ui.badge tone="warning">Inactivo</x-ui.badge>
+                    @endif
+                    @if($patient->is_deceased)
+                        <x-ui.badge tone="neutral">Fallecido{{ $patient->deceased_at ? ' · '.$patient->deceased_at->format('d/m/Y') : '' }}</x-ui.badge>
+                    @endif
+                    <span class="vetco-badge" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">{{ $patient->species }}</span>
                     <span class="vetco-badge" style="background: var(--surface-elevated); color: var(--text-secondary);">{{ $patient->sex }} · {{ $patient->ageLabel() }}</span>
                     @if($patient->current_weight_kg)
                         <span class="vetco-badge" style="background: var(--status-ok-bg); color: var(--status-ok);">{{ number_format((float) $patient->current_weight_kg, 2) }} kg</span>
+                    @endif
+                    @if($patient->blood_type)
+                        <span class="vetco-badge" style="background: var(--status-info-bg); color: var(--status-info);">Sangre: {{ $patient->blood_type }}</span>
                     @endif
                 </div>
                 <p class="text-sm" style="color: var(--text-secondary);">
                     <strong>Propietario:</strong> {{ $patient->owner?->full_name }} · {{ $patient->owner?->phone }}
                     @if($patient->breed) · <strong>Raza:</strong> {{ $patient->breed }} @endif
                     @if($patient->color) · <strong>Color:</strong> {{ $patient->color }} @endif
+                    @if($patient->microchip_number) · <strong>Microchip:</strong> <span class="font-mono text-xs">{{ $patient->microchip_number }}</span> @endif
                 </p>
                 @if($patient->allergies || $patient->chronic_conditions)
                     <div class="flex flex-wrap gap-2 pt-1 text-xs">
@@ -35,17 +52,44 @@
             </div>
 
             <div class="relative z-10 flex flex-wrap gap-2">
-                @can('clinical.records.create')
-                    <a href="{{ route('app.clinical.create', ['patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-primary">+ Nueva Historia Clínica</a>
-                @endcan
-                @can('admit', \App\Modules\Hospitalization\Models\Hospitalization::class)
-                    <a href="{{ route('app.hospitalization.index', ['admit_patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-outline">Hospitalizar</a>
-                @endcan
-                @can('appointments.create')
-                    <a href="{{ route('app.appointments.index', ['patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-outline">Ir a Agenda</a>
-                @endcan
+                @if($patient->is_active)
+                    @can('clinical.records.create')
+                        <a href="{{ route('app.clinical.create', ['patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-primary">+ Nueva Historia Clínica</a>
+                    @endcan
+                    @can('admit', \App\Modules\Hospitalization\Models\Hospitalization::class)
+                        <a href="{{ route('app.hospitalization.index', ['admit_patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-outline">Hospitalizar</a>
+                    @endcan
+                    @can('appointments.create')
+                        <a href="{{ route('app.appointments.index', ['patient_id' => $patient->id]) }}" class="vetco-btn vetco-btn-outline">Ir a Agenda</a>
+                    @endcan
+                @endif
                 @can('update', $patient)
+                    @if($patient->hasAvatar())
+                        <form method="POST" action="{{ route('app.patients.visual-mode', $patient) }}">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="card_visual_mode" value="{{ $patient->resolvedCardVisualMode() === 'photo' ? 'system' : 'photo' }}">
+                            <button type="submit" class="vetco-btn vetco-btn-outline">
+                                {{ $patient->resolvedCardVisualMode() === 'photo' ? 'Ver ilustración' : 'Ver foto' }}
+                            </button>
+                        </form>
+                    @endif
                     <button type="button" onclick="document.getElementById('modal-edit-patient').showModal()" class="vetco-btn vetco-btn-outline">Editar Ficha</button>
+                    <form
+                        method="POST"
+                        action="{{ route('app.patients.toggle-status', $patient) }}"
+                        data-confirm="{{ $patient->is_active ? '¿Marcar a '.$patient->name.' como paciente inactivo? Su historial seguirá guardado y podrás reactivarlo después.' : '¿Reactivar a '.$patient->name.' para volver a usarlo en citas, consultas y hospitalización?' }}"
+                    >
+                        @csrf
+                        @method('PATCH')
+                        <button
+                            type="submit"
+                            class="vetco-btn {{ $patient->is_active ? 'vetco-btn-outline' : 'vetco-btn-primary' }}"
+                            @if($patient->is_active) style="border-color: var(--status-danger); color: var(--status-danger);" @endif
+                        >
+                            {{ $patient->is_active ? 'Desactivar' : 'Reactivar Paciente' }}
+                        </button>
+                    </form>
                 @endcan
             </div>
         </div>
@@ -185,8 +229,8 @@
     </dialog>
 
     <!-- Modal Editar Paciente -->
-    <dialog id="modal-edit-patient" class="vetco-dialog max-w-xl w-[calc(100%-2rem)]">
-        <form method="POST" action="{{ route('app.patients.update', $patient) }}" class="p-6 space-y-4">
+    <dialog id="modal-edit-patient" class="vetco-dialog max-w-2xl w-[calc(100%-2rem)]">
+        <form method="POST" action="{{ route('app.patients.update', $patient) }}" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
             @method('PUT')
             <div class="flex items-center justify-between">
@@ -229,7 +273,11 @@
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1">Fecha nacimiento</label>
-                    <input type="date" name="birth_date" value="{{ $patient->birth_date?->toDateString() }}" class="vetco-input">
+                    <input type="date" name="birth_date" value="{{ $patient->birth_date?->toDateString() }}" max="{{ today()->toDateString() }}" class="vetco-input">
+                    <label class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] cursor-pointer" style="color: var(--text-muted);">
+                        <input type="checkbox" name="is_birth_date_estimated" value="1" @checked($patient->is_birth_date_estimated) class="rounded accent-blue-500">
+                        <span>Fecha aproximada / estimada</span>
+                    </label>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1">Peso actual (kg)</label>
@@ -246,6 +294,58 @@
                             <option value="{{ $rep }}" @selected($patient->reproductive_status === $rep)>{{ $rep }}</option>
                         @endforeach
                     </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1">Número de microchip</label>
+                    <input type="text" name="microchip_number" value="{{ $patient->microchip_number }}" maxlength="60" class="vetco-input uppercase" placeholder="Ej. 900118001234567">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1">Tipo sanguíneo</label>
+                    <input type="text" name="blood_type" value="{{ $patient->blood_type }}" maxlength="30" class="vetco-input" placeholder="Ej. DEA 1.1+, Tipo A, B...">
+                </div>
+                <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start rounded-xl border p-3" style="background: var(--surface-subtle); border-color: var(--border-subtle);" data-image-preview-root>
+                    <div class="flex items-start gap-3">
+                        <div class="h-14 w-14 rounded-xl border overflow-hidden shrink-0 flex items-center justify-center text-[10px] font-semibold" style="background: var(--surface-card); border-color: var(--border-subtle); color: var(--text-muted);">
+                            <img
+                                data-image-preview-img
+                                data-original-src="{{ $patient->avatarUrl() ?? '' }}"
+                                src="{{ $patient->avatarUrl() ?? '' }}"
+                                alt="Foto de {{ $patient->name }}"
+                                class="{{ $patient->hasAvatar() ? '' : 'hidden' }} h-full w-full object-cover transition"
+                            >
+                            <span data-image-preview-placeholder class="{{ $patient->hasAvatar() ? 'hidden' : '' }}">Sin foto</span>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <label class="block text-xs font-semibold mb-1">Foto de la mascota</label>
+                            <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" data-image-preview-input class="vetco-input text-xs py-1.5">
+                            <p data-image-preview-meta class="text-[11px] mt-1" style="color: var(--text-muted);">
+                                {{ $patient->hasAvatar() ? 'Si subes otra, la anterior se elimina físicamente.' : 'Se optimizará automáticamente a WebP al guardar.' }}
+                            </p>
+                            @if($patient->hasAvatar())
+                                <label class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] cursor-pointer" style="color: var(--status-danger);">
+                                    <input type="checkbox" name="remove_avatar" value="1" data-image-preview-remove class="rounded accent-red-500">
+                                    <span>Quitar foto actual</span>
+                                </label>
+                            @endif
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1">Imagen en tarjetas</label>
+                        <select name="card_visual_mode" class="vetco-input text-xs">
+                            <option value="photo" @selected($patient->card_visual_mode === 'photo')>Foto de la mascota</option>
+                            <option value="system" @selected(($patient->card_visual_mode ?? 'system') === 'system')>Ilustración del sistema (especie/raza)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="sm:col-span-2 rounded-xl border p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center" style="background: var(--surface-subtle); border-color: var(--border-subtle);">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input type="checkbox" name="is_deceased" value="1" @checked($patient->is_deceased) class="rounded accent-blue-500">
+                        <span>Marcar paciente como fallecido</span>
+                    </label>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-muted);">Fecha de defunción (si aplica)</label>
+                        <input type="date" name="deceased_at" value="{{ $patient->deceased_at?->toDateString() }}" max="{{ today()->toDateString() }}" class="vetco-input text-xs">
+                    </div>
                 </div>
                 <div class="sm:col-span-2">
                     <label class="block text-xs font-semibold mb-1">Alergias</label>

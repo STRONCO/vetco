@@ -66,4 +66,27 @@
             </label>
         </div>
     </div>
+
+    <div class="pt-1 border-t" style="border-color: var(--border-subtle);">
+        <div class="text-[10.5px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-muted);">Tamaño de letra</div>
+        <div class="grid grid-cols-4 gap-1 rounded-xl p-1 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);">
+            @foreach([
+                'sm' => ['short' => 'A-', 'title' => 'Compacta'],
+                'md' => ['short' => 'A', 'title' => 'Normal'],
+                'lg' => ['short' => 'A+', 'title' => 'Grande'],
+                'xl' => ['short' => 'A++', 'title' => 'Extra grande'],
+            ] as $fsKey => $fsMeta)
+                <button
+                    type="button"
+                    data-font-size-switch="{{ $fsKey }}"
+                    data-font-size-endpoint="{{ $endpoint }}"
+                    title="{{ $fsMeta['title'] }}"
+                    aria-label="Tamaño de letra {{ $fsMeta['title'] }}"
+                    class="px-1.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+                >
+                    {{ $fsMeta['short'] }}
+                </button>
+            @endforeach
+        </div>
+    </div>
 </div>

@@ -4,9 +4,9 @@
 
 @section('content')
     <div id="portal-app" class="space-y-6">
-        <!-- FILTRO GLOBAL TÁCTIL POR MASCOTA (aparece cuando tiene 2+ mascotas) -->
+        <!-- FILTRO GLOBAL TÁCTIL POR MASCOTA (oculto en Inicio; visible en Citas, Salud, Estética y Recibos) -->
         @if($patients->count() > 1)
-            <div class="portal-snap-row flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0" role="group" aria-label="Filtrar por mascota">
+            <div id="portal-pet-filter-bar" class="hidden portal-snap-row flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0" role="group" aria-label="Filtrar por mascota">
                 <button
                     type="button"
                     data-pet-filter="all"
@@ -53,7 +53,9 @@
                         rel="noopener noreferrer"
                         class="portal-pill-btn portal-pill-outline self-start sm:self-end shrink-0"
                     >
-                        <span class="h-2 w-2 rounded-full" style="background: var(--status-ok);"></span>
+                        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true">
+                            <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .15 5.34.15 11.91c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.87 11.87 0 0 0 5.76 1.47h.01c6.57 0 11.91-5.34 11.91-11.91 0-3.18-1.24-6.17-3.46-8.43Zm-8.46 18.32h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.64-.24-.37a9.88 9.88 0 0 1-1.52-5.27c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.47-4.44 9.9-9.91 9.9Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/>
+                        </svg>
                         <span>Escribir a la clínica</span>
                     </a>
                 @endif
@@ -65,7 +67,13 @@
                     data-pet-item="{{ $nextAppointment->patient_id }}"
                     class="portal-hero-surface relative overflow-hidden rounded-3xl p-5 sm:p-7 border"
                 >
-                    <x-ui.species-watermark :species="$nextAppointment->patient?->species" :breed="$nextAppointment->patient?->breed" size="lg" />
+                    <x-ui.species-watermark
+                        :species="$nextAppointment->patient?->species"
+                        :breed="$nextAppointment->patient?->breed"
+                        :avatar-url="$nextAppointment->patient?->avatarUrl()"
+                        :visual-mode="$nextAppointment->patient?->resolvedPortalVisualMode() ?? 'system'"
+                        size="lg"
+                    />
 
                     <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                         <div class="space-y-3 max-w-2xl">
@@ -143,17 +151,47 @@
                                 data-pet-card="{{ $pet->id }}"
                                 class="vetco-card relative overflow-hidden rounded-3xl p-5 sm:p-6 min-w-[82%] sm:min-w-[340px] lg:min-w-0 snap-start flex flex-col justify-between min-h-[188px] transition hover:border-blue-400/50"
                             >
-                                <x-ui.species-watermark :species="$pet->species" :breed="$pet->breed" size="lg" />
+                                <x-ui.species-watermark
+                                    :species="$pet->species"
+                                    :breed="$pet->breed"
+                                    :avatar-url="$pet->avatarUrl()"
+                                    :visual-mode="$pet->resolvedPortalVisualMode()"
+                                    size="lg"
+                                />
 
                                 <div class="relative z-10 flex items-start justify-between gap-2">
-                                    <span class="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">
-                                        {{ $pet->species }}
-                                    </span>
-                                    @if($pet->current_weight_kg)
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums border" style="background: var(--surface-subtle); border-color: var(--border-subtle);">
-                                            {{ number_format((float) $pet->current_weight_kg, 2) }} kg
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">
+                                            {{ $pet->species }}
                                         </span>
-                                    @endif
+                                        @if($pet->is_deceased)
+                                            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-[10.5px] font-bold border" style="background: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted);">
+                                                En memoria
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        @if($pet->hasAvatar())
+                                            <form method="POST" action="{{ route('portal.patients.visual-mode', $pet) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="card_visual_mode" value="{{ $pet->resolvedPortalVisualMode() === 'photo' ? 'system' : 'photo' }}">
+                                                <button
+                                                    type="submit"
+                                                    class="inline-flex items-center rounded-full px-2.5 py-1 text-[10.5px] font-semibold border transition hover:opacity-85 cursor-pointer"
+                                                    style="background: var(--surface-card); border-color: var(--border-subtle); color: var(--text-secondary);"
+                                                    title="Alternar entre foto de tu mascota e ilustración del sistema"
+                                                >
+                                                    {{ $pet->resolvedPortalVisualMode() === 'photo' ? 'Ver ilustración' : 'Ver foto' }}
+                                                </button>
+                                            </form>
+                                        @endif
+                                        @if($pet->current_weight_kg)
+                                            <span class="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums border" style="background: var(--surface-subtle); border-color: var(--border-subtle);">
+                                                {{ number_format((float) $pet->current_weight_kg, 2) }} kg
+                                            </span>
+                                        @endif
+                                    </div>
                                 </div>
 
                                 <div class="relative z-10 space-y-1 pt-8">
@@ -697,7 +735,10 @@
                 <div class="flex flex-wrap gap-2">
                     @if($clinicWhatsappUrl)
                         <a href="{{ $clinicWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="portal-pill-btn portal-pill-primary">
-                            WhatsApp Clínica
+                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.49 0 .15 5.34.15 11.91c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.87 11.87 0 0 0 5.76 1.47h.01c6.57 0 11.91-5.34 11.91-11.91 0-3.18-1.24-6.17-3.46-8.43Zm-8.46 18.32h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.64-.24-.37a9.88 9.88 0 0 1-1.52-5.27c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 0 1 2.9 7c0 5.47-4.44 9.9-9.91 9.9Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z"/>
+                            </svg>
+                            <span>WhatsApp Clínica</span>
                         </a>
                     @endif
                 </div>
@@ -735,22 +776,34 @@
                     btn.classList.toggle('is-active', active);
                     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
+                var petFilterBar = document.getElementById('portal-pet-filter-bar');
+                if (petFilterBar) {
+                    petFilterBar.classList.toggle('hidden', tab === 'home');
+                }
                 if (persist) {
                     try { sessionStorage.setItem('vetco_portal_tab', tab); } catch (_) {}
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
             }
 
-            function filterByPet(petId) {
+            function filterByPet(petId, persist) {
+                var target = petId || 'all';
                 document.querySelectorAll('[data-pet-filter]').forEach(function (chip) {
-                    var active = chip.getAttribute('data-pet-filter') === petId;
+                    var active = chip.getAttribute('data-pet-filter') === target;
                     chip.classList.toggle('is-active', active);
                     chip.setAttribute('aria-pressed', active ? 'true' : 'false');
                 });
+                document.querySelectorAll('[data-pet-card]').forEach(function (card) {
+                    var showCard = target === 'all' || card.getAttribute('data-pet-card') === target;
+                    card.classList.toggle('hidden', !showCard);
+                });
                 document.querySelectorAll('[data-pet-item]').forEach(function (el) {
-                    var show = petId === 'all' || el.getAttribute('data-pet-item') === petId;
+                    var show = target === 'all' || el.getAttribute('data-pet-item') === target;
                     el.classList.toggle('hidden', !show);
                 });
+                if (persist) {
+                    try { sessionStorage.setItem('vetco_portal_pet', target); } catch (_) {}
+                }
             }
 
             document.addEventListener('click', function (e) {
@@ -762,7 +815,7 @@
 
                 var petBtn = e.target.closest('[data-pet-filter]');
                 if (petBtn) {
-                    filterByPet(petBtn.getAttribute('data-pet-filter') || 'all');
+                    filterByPet(petBtn.getAttribute('data-pet-filter') || 'all', true);
                     return;
                 }
 
@@ -793,8 +846,16 @@
                     var savedTab = sessionStorage.getItem('vetco_portal_tab');
                     if (savedTab && validTabs.indexOf(savedTab) !== -1) {
                         activateTab(savedTab, false);
+                    } else {
+                        activateTab('home', false);
                     }
-                } catch (_) {}
+                    var savedPet = sessionStorage.getItem('vetco_portal_pet');
+                    if (savedPet && document.querySelector('[data-pet-filter="' + savedPet + '"]')) {
+                        filterByPet(savedPet, false);
+                    }
+                } catch (_) {
+                    activateTab('home', false);
+                }
             }
 
             if (document.readyState === 'loading') {

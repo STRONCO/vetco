@@ -36,6 +36,7 @@ class User extends Authenticatable
         'signature_path',
         'ui_theme',
         'ui_accent',
+        'ui_font_size',
         'preferred_agenda_view',
         'is_active',
         'last_login_at',
@@ -102,6 +103,13 @@ class User extends Authenticatable
         }
 
         return (string) config('vetco.default_accent', '#3b82f6');
+    }
+
+    public function resolvedUiFontSize(): string
+    {
+        $size = is_string($this->ui_font_size) ? strtolower(trim($this->ui_font_size)) : '';
+
+        return in_array($size, ['sm', 'md', 'lg', 'xl'], true) ? $size : 'md';
     }
 
     public function belongsToClinic(int $clinicId): bool

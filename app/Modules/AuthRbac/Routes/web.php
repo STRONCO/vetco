@@ -42,5 +42,8 @@ Route::middleware(['web', 'auth', 'user.type:staff', 'clinic.context'])
 
         Route::middleware('permission:core.audit.view')->group(function (): void {
             Route::get('/auditoria', [AuditLogController::class, 'index'])->name('audit.index');
+            Route::get('/auditoria/exportar', [AuditLogController::class, 'export'])->name('audit.export');
+            Route::get('/auditoria/depurar/vista-previa', [AuditLogController::class, 'prunePreview'])->name('audit.prune.preview');
+            Route::post('/auditoria/depurar', [AuditLogController::class, 'prune'])->name('audit.prune');
         });
     });

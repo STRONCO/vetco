@@ -2,6 +2,8 @@
     'species' => null,
     'breed' => null,
     'size' => 'md',
+    'avatarUrl' => null,
+    'visualMode' => 'system',
 ])
 
 @php
@@ -9,6 +11,7 @@
     $key = $meta['key'];
     $accent = $meta['accent'];
     $imageUrl = $meta['image_url'];
+    $showPhoto = $visualMode === 'photo' && ! empty($avatarUrl);
     $sizeClass = match ($size) {
         'lg' => 'w-48 h-48 sm:w-56 sm:h-56 -right-4 -bottom-6',
         'sm' => 'w-32 h-32 -right-3 -bottom-4',
@@ -23,7 +26,22 @@
     aria-hidden="true"
 ></div>
 
-@if($imageUrl)
+@if($showPhoto)
+    <!-- Fotografía real de la mascota integrada a la derecha manteniendo su proporción natural -->
+    <div
+        class="pointer-events-none select-none absolute top-0 right-0 h-full overflow-hidden"
+        style="-webkit-mask-image: linear-gradient(to left, rgba(0,0,0,0.88) 40%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(to left, rgba(0,0,0,0.88) 40%, rgba(0,0,0,0) 100%);"
+        aria-hidden="true"
+    >
+        <img
+            src="{{ $avatarUrl }}"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            class="h-full w-auto max-w-none object-cover"
+        >
+    </div>
+@elseif($imageUrl)
     <!-- Grabado fino zoológico WebP (adaptado a Modo Oscuro, Claro y Morado) -->
     <div class="pointer-events-none select-none absolute {{ $sizeClass }}" aria-hidden="true">
         <img

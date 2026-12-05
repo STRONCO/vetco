@@ -12,5 +12,6 @@ Route::middleware(['web'])->prefix('portal')->name('portal.')->group(function ()
 
     Route::middleware(['auth', 'user.type:owner', 'clinic.context', 'permission:portal.access'])->group(function (): void {
         Route::get('/', PortalDashboardController::class)->name('dashboard');
+        Route::patch('/mascotas/{patient}/visual', [PortalDashboardController::class, 'updatePetVisualMode'])->name('patients.visual-mode');
     });
 });

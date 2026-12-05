@@ -10,9 +10,12 @@ use App\Modules\Billing\Models\Invoice;
 use App\Modules\Clinical\Models\ClinicalRecord;
 use App\Modules\Grooming\Models\GroomingOrder;
 use App\Modules\Patients\Models\Owner;
+use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Models\PatientPreventiveLog;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PortalDashboardController extends Controller
@@ -23,7 +26,7 @@ class PortalDashboardController extends Controller
         $clinic = $context->clinic();
 
         $owner = Owner::query()
-            ->with(['patients'])
+            ->with(['patients' => fn ($q) => $q->where('is_active', true)->orderBy('name')])
             ->where('user_id', $user->id)
             ->first();
 
@@ -61,7 +64,7 @@ class PortalDashboardController extends Controller
 
         $upcomingAppointments = $owner
             ? Appointment::query()
-                ->with(['patient:id,name,species,breed', 'veterinarian:id,name', 'branch:id,name,address,google_maps_url'])
+                ->with(['patient:id,uuid,name,species,breed,avatar_path,card_visual_mode,portal_visual_mode,updated_at', 'veterinarian:id,name', 'branch:id,name,address,google_maps_url'])
                 ->where('owner_id', $owner->id)
                 ->where('is_shared_with_owner', true)
                 ->whereIn('status', ['programada', 'confirmada', 'en_consulta'])
@@ -170,5 +173,33 @@ class PortalDashboardController extends Controller
             'groomingSteps',
             'sharedAttachmentsCount'
         ));
+    }
+
+    public function updatePetVisualMode(Request $request, Patient $patient): RedirectResponse
+    {
+        $user = $request->user();
+        $owner = Owner::query()->where('user_id', $user->id)->first();
+        abort_unless($owner !== null && (int) $patient->owner_id === (int) $owner->id, 403);
+
+        $validated = $request->validate([
+            'card_visual_mode' => ['required', Rule::in(['system', 'photo'])],
+        ]);
+
+        $nextMode = (string) $validated['card_visual_mode'];
+        if ($nextMode === 'photo' && ! $patient->avatar_path) {
+            return back()->with('toast', [
+                'type' => 'error',
+                'message' => "{$patient->name} aún no tiene una foto cargada por la clínica.",
+            ]);
+        }
+
+        $patient->update(['portal_visual_mode' => $nextMode]);
+
+        $label = $nextMode === 'photo' ? 'la foto de tu mascota' : 'la ilustración del sistema';
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => "Tarjeta de {$patient->name} actualizada para mostrar {$label}.",
+        ]);
     }
 }

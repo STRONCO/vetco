@@ -20,61 +20,102 @@
         ];
     @endphp
 
-    <form id="clinical-wizard-form" method="POST" action="{{ $actionUrl }}" class="space-y-5">
+    <form
+        id="clinical-wizard-form"
+        method="POST"
+        action="{{ $actionUrl }}"
+        class="clinical-sheet"
+    >
         @csrf
         @if($isEdit)
             @method('PUT')
         @endif
         <input type="hidden" name="appointment_id" value="{{ old('appointment_id', $appointment?->id ?? $record?->appointment_id) }}">
 
-        <!-- BARRA SUPERIOR STICKY: NAVEGACIÓN INSTANTÁNEA DE SECCIÓN 1 A 8 (SIN SCROLL ETERNO) -->
-        <div class="sticky top-[68px] z-20 vetco-card p-3.5 sm:p-4 space-y-3 backdrop-blur-xl">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">
+        <!-- ENCABEZADO DEL DOCUMENTO (SE QUEDA ARRIBA AL HACER SCROLL) -->
+        <div class="vetco-card clinical-sheet-top p-3.5 sm:p-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="font-mono text-xs font-extrabold px-2.5 py-1.5 rounded-xl shrink-0 border" style="background: var(--brand-primary-soft); color: var(--brand-primary-light); border-color: color-mix(in srgb, var(--brand-primary) 25%, transparent);">
                         {{ $isEdit ? $record->record_number : 'HC-'.today()->format('Y-m-d').'-NNN' }}
                     </span>
                     <div class="min-w-0">
-                        <div id="wizard-patient-badge" class="text-sm font-bold truncate">
-                            {{ $selectedPatient ? $selectedPatient->name.' ('.$selectedPatient->species.')' : 'Selecciona un paciente en Sección 1' }}
-                        </div>
-                        <div class="text-[11px]" style="color: var(--text-muted);">
-                            @if($appointment)
-                                Vinculada a cita del {{ $appointment->scheduled_start->format('d/m/Y H:i') }}
-                            @else
-                                Salta directo a cualquier sección arriba o usa Anterior / Siguiente
+                        <div class="flex items-center gap-2">
+                            <span id="wizard-patient-badge" class="text-sm font-bold truncate">
+                                {{ $selectedPatient ? $selectedPatient->name.' ('.$selectedPatient->species.')' : 'Selecciona un paciente en Sección 1' }}
+                            </span>
+                            @if($isEdit && $record->status === 'draft')
+                                <x-ui.badge tone="warning">Borrador</x-ui.badge>
                             @endif
                         </div>
+                        @if($appointment)
+                            <div class="text-[11px] truncate" style="color: var(--text-muted);">
+                                Vinculada a cita del {{ $appointment->scheduled_start->format('d/m/Y H:i') }}
+                            </div>
+                        @endif
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    <button type="button" id="btn-toggle-view-all" class="vetco-btn vetco-btn-outline text-xs py-1.5 px-3 min-h-[36px]">
-                        Ver todas juntas
-                    </button>
-                    <a href="{{ $isEdit ? route('app.clinical.show', $record) : route('app.clinical.index') }}" class="vetco-btn vetco-btn-ghost text-xs py-1.5 px-3 min-h-[36px]">Cancelar</a>
-                    <button type="submit" data-loading-text="Guardando..." class="vetco-btn vetco-btn-primary text-xs py-1.5 px-4 min-h-[36px]">
-                        Guardar Historia
-                    </button>
+                    <!-- Acciones secundarias -->
+                    <div class="flex items-center gap-1.5">
+                        <a href="{{ $isEdit ? route('app.clinical.show', $record) : route('app.clinical.index') }}" class="vetco-btn vetco-btn-ghost text-xs py-1.5 px-2.5 min-h-[36px]">
+                            Cancelar
+                        </a>
+                        <button type="button" id="btn-toggle-view-all" class="vetco-btn vetco-btn-ghost text-xs py-1.5 px-2.5 min-h-[36px] inline-flex items-center gap-1.5">
+                            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                            </svg>
+                            <span data-toggle-view-label>Ver todas juntas</span>
+                        </button>
+                    </div>
+
+                    <span class="hidden sm:block h-5 w-px mx-0.5" style="background: var(--border-subtle);" aria-hidden="true"></span>
+
+                    <!-- Acciones de guardado -->
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            data-save-draft
+                            class="vetco-btn clinical-draft-btn text-xs py-1.5 px-3.5 min-h-[36px] inline-flex items-center gap-1.5 border font-semibold transition"
+                            title="Guarda el avance actual como borrador sin necesidad de completar todas las secciones"
+                        >
+                            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-8H7v8M7 3v5h8"/>
+                            </svg>
+                            <span>Guardar Borrador</span>
+                        </button>
+                        <button type="submit" data-save-finalized data-loading-text="Guardando..." class="vetco-btn vetco-btn-primary text-xs py-1.5 px-4 min-h-[36px] inline-flex items-center gap-1.5">
+                            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            <span>Guardar Historia</span>
+                        </button>
+                    </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Pestañas horizontales de Secciones 1 a 8 -->
-            <div class="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Secciones de historia clínica">
-                @foreach($tabs as $num => $tab)
-                    <button
-                        type="button"
-                        role="tab"
-                        data-tab-btn="{{ $num }}"
-                        aria-selected="{{ $num === 1 ? 'true' : 'false' }}"
-                        class="clinical-tab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 cursor-pointer"
-                    >
-                        <span>{{ $tab['short'] }}</span>
-                        @if($num === 5)
-                            <span id="tab-an-indicator" class="hidden h-2 w-2 rounded-full bg-red-500" title="Hallazgos AN detectados"></span>
-                        @endif
-                    </button>
-                @endforeach
+        <!-- TIRA DE PESTAÑAS DE SECCIONES 1 A 8 (STICKY SOLO EN "VER TODAS JUNTAS") -->
+        <div class="vetco-card clinical-sheet-tabs p-1.5 backdrop-blur-xl">
+            <div class="overflow-x-auto">
+                <div class="flex items-center gap-1.5 w-fit mx-auto" role="tablist" aria-label="Secciones de historia clínica">
+                    @foreach($tabs as $num => $tab)
+                        <button
+                            type="button"
+                            role="tab"
+                            data-tab-btn="{{ $num }}"
+                            aria-selected="{{ $num === 1 ? 'true' : 'false' }}"
+                            class="clinical-tab-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <span>{{ $tab['short'] }}</span>
+                            @if($num === 5)
+                                <span id="tab-an-indicator" class="hidden h-2 w-2 rounded-full bg-red-500" title="Hallazgos AN detectados"></span>
+                            @endif
+                        </button>
+                    @endforeach
+                </div>
             </div>
         </div>
 
@@ -90,7 +131,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-semibold mb-1.5">Fecha de consulta *</label>
-                    <input type="date" name="consultation_date" value="{{ old('consultation_date', $record?->consultation_date?->toDateString() ?? today()->toDateString()) }}" required class="vetco-input">
+                    <input id="clinical-consultation-date" type="date" name="consultation_date" value="{{ old('consultation_date', $record?->consultation_date?->toDateString() ?? today()->toDateString()) }}" required class="vetco-input">
                 </div>
                 <div class="sm:col-span-2">
                     <label for="clinical-patient-select-search" class="block text-xs font-semibold mb-1.5">Paciente y Propietario *</label>
@@ -111,7 +152,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1.5">Estado del documento</label>
-                    <select name="status" class="vetco-input">
+                    <select id="clinical-status-select" name="status" class="vetco-input">
                         <option value="finalized" @selected(old('status', $record?->status ?? 'finalized') === 'finalized')>Finalizada</option>
                         <option value="draft" @selected(old('status', $record?->status) === 'draft')>Borrador</option>
                     </select>
@@ -410,17 +451,23 @@
         </section>
 
         <!-- BARRA INFERIOR DE NAVEGACIÓN ENTRE SECCIONES -->
-        <div id="wizard-footer-nav" class="vetco-card p-4 flex items-center justify-between gap-3">
+        <div id="wizard-footer-nav" class="vetco-card clinical-sheet-bottom p-4 flex flex-wrap items-center justify-between gap-3">
             <button type="button" id="btn-prev-tab" class="vetco-btn vetco-btn-outline text-xs">← Sección Anterior</button>
             <span id="wizard-step-counter" class="text-xs font-bold tabular-nums" style="color: var(--text-muted);">Sección 1 de 8</span>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                
                 <button type="button" id="btn-next-tab" class="vetco-btn vetco-btn-primary text-xs">Siguiente Sección →</button>
-                <button type="submit" id="btn-final-save" data-loading-text="Guardando..." class="hidden vetco-btn vetco-btn-primary text-xs">Guardar Historia Clínica</button>
+                <button type="submit" id="btn-final-save" data-save-finalized data-loading-text="Guardando..." class="hidden vetco-btn vetco-btn-primary text-xs">Guardar Historia Clínica</button>
             </div>
         </div>
     </form>
 
     <style>
+        /* Fondo exclusivo de esta vista de Historia Clínica (edita el color aquí sin recompilar Vite) */
+        html[data-theme="light"],
+        html[data-theme="light"] body {
+            background-color: #e2e8f0;
+        }
         .organ-radio:checked + span {
             background-color: var(--checked-bg);
             border-color: transparent !important;
@@ -431,23 +478,99 @@
             color: #ffffff;
         }
         .clinical-tab-btn[aria-selected="false"] {
-            background-color: var(--surface-subtle);
-            border-color: var(--border-subtle);
+            background-color: transparent;
+            border-color: transparent;
             color: var(--text-secondary);
+        }
+        .clinical-tab-btn[aria-selected="false"]:hover {
+            background-color: var(--surface-card);
+            border-color: var(--border-subtle);
+            color: var(--text-primary);
+        }
+        .clinical-draft-btn {
+            background-color: var(--status-warn-bg);
+            color: var(--status-warn);
+            border-color: color-mix(in srgb, var(--status-warn) 40%, transparent);
+        }
+        .clinical-draft-btn:hover:not(:disabled) {
+            background-color: color-mix(in srgb, var(--status-warn) 22%, var(--surface-card));
+            border-color: var(--status-warn);
+            box-shadow: 0 4px 12px color-mix(in srgb, var(--status-warn) 22%, transparent);
+            transform: translateY(-1px);
+        }
+        .clinical-draft-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        /* Expediente continuo sin espacios entre cards */
+        .clinical-sheet {
+            border-radius: 1rem;
+            box-shadow: var(--shadow-card);
+        }
+        .clinical-sheet .vetco-card {
+            box-shadow: none;
+        }
+        .clinical-sheet .clinical-sheet-top {
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+            border-bottom: 0;
+        }
+        .clinical-sheet .clinical-sheet-tabs {
+            border-radius: 0;
+            border-bottom: 0;
+        }
+        .clinical-sheet.show-all-mode .clinical-sheet-tabs {
+            position: sticky;
+            top: 68px;
+            z-index: 20;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .clinical-sheet [data-tab-panel] {
+            border-radius: 0;
+            border-bottom: 0;
+            padding-top: 0.875rem;
+            scroll-margin-top: 124px;
+        }
+        .clinical-sheet.show-all-mode [data-tab-panel="8"] {
+            border-bottom-left-radius: 1rem;
+            border-bottom-right-radius: 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .clinical-sheet .clinical-sheet-bottom {
+            border-top-left-radius: 0;
+            border-top-right-radius: 0;
         }
     </style>
 
     <script>
+        const VIEW_MODE_STORAGE_KEY = 'vetco_clinical_view_mode';
         let currentTab = 1;
         let showAllMode = false;
         const totalTabs = 8;
         let problemIndex = document.querySelectorAll('.problem-row').length + 1;
         let treatmentIndex = document.querySelectorAll('.treatment-row').length + 1;
 
-        function setTab(n) {
+        function persistViewMode(mode) {
+            try { localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode); } catch (_) {}
+        }
+
+        function setShowAllMode(persist = true) {
+            showAllMode = true;
+            if (persist) persistViewMode('all');
+            document.getElementById('clinical-wizard-form')?.classList.add('show-all-mode');
+            document.querySelectorAll('[data-tab-panel]').forEach((p) => p.classList.remove('hidden'));
+            document.getElementById('wizard-footer-nav').classList.add('hidden');
+            const toggleLabel = document.querySelector('#btn-toggle-view-all [data-toggle-view-label]');
+            if (toggleLabel) toggleLabel.textContent = 'Volver a Pestañas';
+        }
+
+        function setTab(n, scrollTop = true, persist = true) {
             currentTab = Math.max(1, Math.min(totalTabs, n));
             showAllMode = false;
-            document.getElementById('btn-toggle-view-all').textContent = 'Ver todas juntas';
+            if (persist) persistViewMode('tabs');
+            document.getElementById('clinical-wizard-form')?.classList.remove('show-all-mode');
+            const toggleLabel = document.querySelector('#btn-toggle-view-all [data-toggle-view-label]');
+            if (toggleLabel) toggleLabel.textContent = 'Ver todas juntas';
             document.getElementById('wizard-footer-nav').classList.remove('hidden');
 
             document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
@@ -461,33 +584,89 @@
             document.getElementById('btn-prev-tab').disabled = currentTab === 1;
             document.getElementById('btn-next-tab').classList.toggle('hidden', currentTab === totalTabs);
             document.getElementById('btn-final-save').classList.toggle('hidden', currentTab !== totalTabs);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (scrollTop) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
         }
 
         document.querySelectorAll('[data-tab-btn]').forEach((btn) => {
-            btn.addEventListener('click', () => setTab(Number(btn.dataset.tabBtn)));
+            btn.addEventListener('click', () => {
+                const targetTab = Number(btn.dataset.tabBtn);
+                if (showAllMode) {
+                    currentTab = targetTab;
+                    document.querySelectorAll('[data-tab-btn]').forEach((b) => {
+                        b.setAttribute('aria-selected', Number(b.dataset.tabBtn) === targetTab ? 'true' : 'false');
+                    });
+                    document.querySelector(`[data-tab-panel="${targetTab}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                    setTab(targetTab);
+                }
+            });
         });
         document.getElementById('btn-prev-tab').addEventListener('click', () => setTab(currentTab - 1));
         document.getElementById('btn-next-tab').addEventListener('click', () => setTab(currentTab + 1));
 
         document.getElementById('btn-toggle-view-all').addEventListener('click', () => {
-            showAllMode = !showAllMode;
-            if (showAllMode) {
-                document.querySelectorAll('[data-tab-panel]').forEach((p) => p.classList.remove('hidden'));
-                document.getElementById('wizard-footer-nav').classList.add('hidden');
-                document.getElementById('btn-toggle-view-all').textContent = 'Volver a Pestañas';
+            if (!showAllMode) {
+                setShowAllMode(true);
             } else {
-                setTab(currentTab);
+                setTab(currentTab, true, true);
             }
         });
 
         // Si algún campo requerido está oculto en otra pestaña al enviar, salta automáticamente a esa pestaña
-        document.getElementById('clinical-wizard-form').addEventListener('invalid', (e) => {
+        const wizardForm = document.getElementById('clinical-wizard-form');
+        const statusSelect = document.getElementById('clinical-status-select');
+
+        wizardForm.addEventListener('invalid', (e) => {
             const panel = e.target.closest('[data-tab-panel]');
             if (panel) {
                 setTab(Number(panel.dataset.tabPanel));
             }
         }, true);
+
+        // Guardado ágil de Borrador desde cualquier sección (solo requiere Paciente y Fecha)
+        document.querySelectorAll('[data-save-draft]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const patientValue = wizardForm.querySelector('input[name="patient_id"]')?.value?.trim();
+                const dateInput = document.getElementById('clinical-consultation-date');
+
+                if (!patientValue) {
+                    setTab(1);
+                    const searchInput = document.getElementById('clinical-patient-select-search');
+                    searchInput?.focus();
+                    if (typeof window.vetcoToast === 'function') {
+                        window.vetcoToast('Selecciona un paciente antes de guardar el borrador.', 'warning');
+                    }
+                    return;
+                }
+
+                if (dateInput && !dateInput.value) {
+                    setTab(1);
+                    dateInput.focus();
+                    return;
+                }
+
+                if (statusSelect) {
+                    statusSelect.value = 'draft';
+                }
+
+                btn.disabled = true;
+                btn.textContent = 'Guardando borrador...';
+                wizardForm.noValidate = true;
+                wizardForm.submit();
+            });
+        });
+
+        // Al hacer clic en "Guardar Historia", aseguramos estado finalizado y validación normal
+        document.querySelectorAll('[data-save-finalized]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (statusSelect) {
+                    statusSelect.value = 'finalized';
+                }
+                wizardForm.noValidate = false;
+            });
+        });
 
         function refreshAnIndicator() {
             const hasAn = document.querySelector('.organ-radio[data-code="AN"]:checked') !== null;
@@ -553,7 +732,13 @@
             }
         });
 
-        setTab(1);
+        let savedViewMode = 'tabs';
+        try { savedViewMode = localStorage.getItem(VIEW_MODE_STORAGE_KEY) || 'tabs'; } catch (_) {}
+
+        setTab(1, false, false);
+        if (savedViewMode === 'all') {
+            setShowAllMode(false);
+        }
         refreshAnIndicator();
     </script>
 @endsection

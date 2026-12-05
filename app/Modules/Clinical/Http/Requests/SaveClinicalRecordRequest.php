@@ -25,6 +25,7 @@ class SaveClinicalRecordRequest extends FormRequest
     public function rules(): array
     {
         $clinicId = app(ClinicContext::class)->clinicId();
+        $isDraft = $this->input('status') === 'draft';
 
         return [
             'consultation_date' => ['required', 'date'],
@@ -32,8 +33,8 @@ class SaveClinicalRecordRequest extends FormRequest
             'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('clinic_id', $clinicId)->whereNull('deleted_at')],
             'veterinarian_id' => ['required', 'integer', Rule::exists('users', 'id')->whereNull('deleted_at')],
             'patient_weight_kg' => ['nullable', 'numeric', 'min:0.01', 'max:1500'],
-            'vet_name_snapshot' => ['required', 'string', 'max:150'],
-            'vet_license_snapshot' => ['required', 'string', 'max:60'],
+            'vet_name_snapshot' => [$isDraft ? 'nullable' : 'required', 'string', 'max:150'],
+            'vet_license_snapshot' => [$isDraft ? 'nullable' : 'required', 'string', 'max:60'],
 
             // Sección 2: Anamnésicos
             'anam_last_deworming' => ['nullable', 'string', 'max:255'],
@@ -47,7 +48,9 @@ class SaveClinicalRecordRequest extends FormRequest
             'anam_last_birth' => ['nullable', 'string', 'max:100'],
 
             // Sección 3: Motivo
-            'chief_complaint' => ['required', 'string', 'min:3', 'max:4000'],
+            'chief_complaint' => $isDraft
+                ? ['nullable', 'string', 'max:4000']
+                : ['required', 'string', 'min:3', 'max:4000'],
 
             // Sección 4: Constantes Fisiológicas
             'vital_fr' => ['nullable', 'string', 'max:30'],

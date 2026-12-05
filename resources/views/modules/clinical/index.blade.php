@@ -211,7 +211,7 @@
                                     <div style="color: var(--text-muted);">{{ $rec->owner?->phone }}</div>
                                 </td>
                                 <td class="text-xs max-w-xs">
-                                    <div class="font-medium truncate">{{ $rec->final_diagnosis ?: \Illuminate\Support\Str::limit($rec->chief_complaint, 65) }}</div>
+                                    <div class="font-medium truncate" title="{{ $rec->final_diagnosis ?: $rec->chief_complaint }}">{{ $rec->final_diagnosis ?: \Illuminate\Support\Str::limit($rec->chief_complaint, 65) }}</div>
                                     <div class="flex flex-wrap gap-1 mt-1">
                                         @if($rec->abnormal_organs_count > 0)
                                             <x-ui.badge tone="danger" class="text-[10px] py-0 px-1.5">{{ $rec->abnormal_organs_count }} AN</x-ui.badge>
@@ -237,13 +237,48 @@
                                     </x-ui.badge>
                                 </td>
                                 <td class="text-right whitespace-nowrap">
-                                    <div class="inline-flex gap-1.5">
-                                        <a href="{{ route('app.clinical.show', $rec) }}" class="vetco-btn vetco-btn-outline text-xs py-1 px-2.5 min-h-[34px]">Abrir</a>
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <a
+                                            href="{{ route('app.clinical.show', $rec) }}"
+                                            class="inline-flex h-8 w-8 items-center justify-center rounded-xl border transition hover:scale-105 hover:border-blue-400"
+                                            style="background: var(--brand-primary-soft); border-color: color-mix(in srgb, var(--brand-primary) 28%, transparent); color: var(--brand-primary-light);"
+                                            title="Abrir historia clínica"
+                                            aria-label="Abrir historia clínica {{ $rec->record_number }}"
+                                        >
+                                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+                                                <circle cx="12" cy="12" r="3"/>
+                                            </svg>
+                                        </a>
                                         @can('update', $rec)
-                                            <a href="{{ route('app.clinical.edit', $rec) }}" class="vetco-btn vetco-btn-ghost text-xs py-1 px-2 min-h-[34px]">Editar</a>
+                                            <a
+                                                href="{{ route('app.clinical.edit', $rec) }}"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-xl border transition hover:scale-105 hover:border-blue-400 hover:bg-blue-500/10"
+                                                style="background: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-secondary);"
+                                                title="Editar historia clínica"
+                                                aria-label="Editar historia clínica {{ $rec->record_number }}"
+                                            >
+                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>
+                                                    <path d="m15 5 4 4"/>
+                                                </svg>
+                                            </a>
                                         @endcan
                                         @can('print', $rec)
-                                            <a href="{{ route('app.clinical.print', $rec) }}" target="_blank" class="vetco-btn vetco-btn-outline text-xs py-1 px-2.5 min-h-[34px]">Imprimir</a>
+                                            <a
+                                                href="{{ route('app.clinical.print', $rec) }}"
+                                                target="_blank"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-xl border transition hover:scale-105 hover:border-blue-400 hover:bg-blue-500/10"
+                                                style="background: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-secondary);"
+                                                title="Imprimir formato oficial"
+                                                aria-label="Imprimir historia clínica {{ $rec->record_number }}"
+                                            >
+                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                                                    <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/>
+                                                    <rect x="6" y="14" width="12" height="8" rx="1"/>
+                                                </svg>
+                                            </a>
                                         @endcan
                                     </div>
                                 </td>

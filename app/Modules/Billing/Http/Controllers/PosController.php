@@ -339,6 +339,7 @@ class PosController extends Controller
         $search = trim((string) $request->string('q'));
 
         $owners = Owner::query()
+            ->active()
             ->when($search !== '', function ($q) use ($search): void {
                 $like = '%'.mb_strtolower($search).'%';
                 $q->where(function ($sub) use ($like): void {
@@ -386,6 +387,7 @@ class PosController extends Controller
         $this->authorize('create', Invoice::class);
 
         $patients = Patient::query()
+            ->active()
             ->where('owner_id', $owner->id)
             ->orderBy('name')
             ->get(['id', 'owner_id', 'name', 'species', 'breed'])

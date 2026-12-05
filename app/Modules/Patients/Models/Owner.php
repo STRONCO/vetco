@@ -8,6 +8,7 @@ use App\Core\Concerns\HasUuid;
 use App\Models\User;
 use App\Modules\Appointments\Models\Appointment;
 use App\Modules\Clinical\Models\ClinicalRecord;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -35,6 +36,7 @@ class Owner extends Model
         'tax_postal_code',
         'notes',
         'portal_enabled',
+        'is_active',
         'created_by',
         'updated_by',
     ];
@@ -43,7 +45,13 @@ class Owner extends Model
     {
         return [
             'portal_enabled' => 'boolean',
+            'is_active' => 'boolean',
         ];
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('owners.is_active', true);
     }
 
     public function portalUser(): BelongsTo

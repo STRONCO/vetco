@@ -41,6 +41,9 @@ class SaveClinicalRecordAction
                 ? (float) $data['patient_weight_kg']
                 : null;
 
+            $status = (string) ($data['status'] ?? 'finalized');
+            $isDraft = $status === 'draft';
+
             $payload = [
                 'clinic_id' => $clinicId,
                 'branch_id' => $record?->branch_id ?? $branchId,
@@ -50,8 +53,8 @@ class SaveClinicalRecordAction
                 'appointment_id' => ! empty($data['appointment_id']) ? (int) $data['appointment_id'] : $record?->appointment_id,
                 'veterinarian_id' => (int) $data['veterinarian_id'],
                 'patient_weight_kg' => $weight,
-                'vet_name_snapshot' => trim((string) $data['vet_name_snapshot']),
-                'vet_license_snapshot' => strtoupper(trim((string) $data['vet_license_snapshot'])),
+                'vet_name_snapshot' => trim((string) ($data['vet_name_snapshot'] ?? $record?->vet_name_snapshot ?? auth()->user()?->name ?? '')),
+                'vet_license_snapshot' => strtoupper(trim((string) ($data['vet_license_snapshot'] ?? $record?->vet_license_snapshot ?? auth()->user()?->professional_license ?? ''))),
 
                 'anam_last_deworming' => $data['anam_last_deworming'] ?? null,
                 'anam_vaccines' => $data['anam_vaccines'] ?? null,
@@ -63,7 +66,7 @@ class SaveClinicalRecordAction
                 'anam_last_heat' => $data['anam_last_heat'] ?? null,
                 'anam_last_birth' => $data['anam_last_birth'] ?? null,
 
-                'chief_complaint' => trim((string) $data['chief_complaint']),
+                'chief_complaint' => trim((string) ($data['chief_complaint'] ?? '')),
 
                 'vital_fr' => $data['vital_fr'] ?? null,
                 'vital_fc' => $data['vital_fc'] ?? null,
@@ -79,7 +82,7 @@ class SaveClinicalRecordAction
                 'diagnostic_test_findings' => $data['diagnostic_test_findings'] ?? null,
                 'final_diagnosis' => $data['final_diagnosis'] ?? null,
 
-                'status' => (string) ($data['status'] ?? 'finalized'),
+                'status' => $status,
                 'is_shared_with_owner' => $shareWithOwner,
                 'owner_summary' => $data['owner_summary'] ?? null,
                 'shared_at' => $shareWithOwner ? ($record?->shared_at ?? now()) : null,
@@ -188,8 +191,8 @@ class SaveClinicalRecordAction
                 ]);
             }
 
-            // Completar cita vinculada si aplica
-            if (! empty($record->appointment_id) && ! empty($data['complete_linked_appointment'])) {
+            // Completar cita vinculada si aplica (solo cuando la historia se finaliza)
+            if (! $isDraft && ! empty($record->appointment_id) && ! empty($data['complete_linked_appointment'])) {
                 Appointment::query()
                     ->whereKey($record->appointment_id)
                     ->whereIn('status', ['programada', 'confirmada', 'en_consulta'])
@@ -207,8 +210,8 @@ class SaveClinicalRecordAction
                 'clinical_record_id' => $record->id,
                 'version_number' => $nextVersion,
                 'change_reason' => $isNew
-                    ? 'Creación de historia clínica'
-                    : (trim((string) ($data['change_reason'] ?? '')) ?: 'Actualización clínica'),
+                    ? ($isDraft ? 'Creación de borrador de historia clínica' : 'Creación de historia clínica')
+                    : (trim((string) ($data['change_reason'] ?? '')) ?: ($isDraft ? 'Actualización de borrador' : 'Actualización clínica')),
                 'snapshot_json' => [
                     'chief_complaint' => $record->chief_complaint,
                     'final_diagnosis' => $record->final_diagnosis,

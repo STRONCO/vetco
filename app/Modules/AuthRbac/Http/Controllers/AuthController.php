@@ -75,6 +75,10 @@ class AuthController extends Controller
             $updates['ui_accent'] = strtolower((string) $validated['accent']);
         }
 
+        if (! empty($validated['font_size'])) {
+            $updates['ui_font_size'] = strtolower((string) $validated['font_size']);
+        }
+
         if ($updates !== []) {
             $user->forceFill($updates)->save();
         }
@@ -84,6 +88,7 @@ class AuthController extends Controller
                 'ok' => true,
                 'theme' => $user->resolvedUiTheme(),
                 'accent' => $user->resolvedUiAccent(),
+                'font_size' => $user->resolvedUiFontSize(),
             ]);
         }
 

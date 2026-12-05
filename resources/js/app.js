@@ -805,4 +805,559 @@ document.addEventListener('DOMContentLoaded', () => {
 
         wrapper.appendChild(btn);
     });
+
+    // 11. PWA: registro de Service Worker y botón "Instalar VETCO como App" en Ajustes
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+        });
+    }
+
+    const pwaCard = document.querySelector('[data-pwa-card]');
+    if (pwaCard) {
+        const installBtn = pwaCard.querySelector('[data-pwa-install-btn]');
+        const btnLabel = pwaCard.querySelector('[data-pwa-btn-label]');
+        const badge = pwaCard.querySelector('[data-pwa-status-badge]');
+        const installedMsg = pwaCard.querySelector('[data-pwa-installed-msg]');
+        const guideBox = pwaCard.querySelector('[data-pwa-guide]');
+        const guideText = pwaCard.querySelector('[data-pwa-guide-text]');
+
+        const ua = navigator.userAgent || '';
+        const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+        const isStandalone = () =>
+            window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+        const setBadge = (text, bg, fg) => {
+            if (!badge) return;
+            badge.textContent = text;
+            badge.style.background = bg;
+            badge.style.color = fg;
+        };
+
+        const showGuide = (message) => {
+            if (!guideBox || !guideText) return;
+            guideText.textContent = message;
+            guideBox.classList.remove('hidden');
+        };
+
+        const renderPwaState = () => {
+            if (isStandalone()) {
+                setBadge('Modo App activo', 'var(--status-ok-bg)', 'var(--status-ok)');
+                installBtn?.classList.add('hidden');
+                guideBox?.classList.add('hidden');
+                installedMsg?.classList.remove('hidden');
+                return;
+            }
+
+            if (window.__vetcoInstallPrompt) {
+                setBadge('Lista para instalar', 'var(--brand-primary-soft)', 'var(--brand-primary-light)');
+                if (btnLabel) btnLabel.textContent = 'Instalar VETCO como App';
+                installBtn?.classList.remove('hidden');
+                guideBox?.classList.add('hidden');
+                return;
+            }
+
+            if (!window.isSecureContext) {
+                setBadge('Requiere HTTPS', 'var(--status-warn-bg)', 'var(--status-warn)');
+                if (btnLabel) btnLabel.textContent = 'Cómo instalar la App';
+                return;
+            }
+
+            if (isIos) {
+                setBadge('Compatible iOS', 'var(--status-info-bg)', 'var(--status-info)');
+                if (btnLabel) btnLabel.textContent = 'Cómo agregar a Inicio';
+                return;
+            }
+
+            setBadge('Acceso rápido', 'var(--surface-elevated)', 'var(--text-secondary)');
+            if (btnLabel) btnLabel.textContent = 'Instalar VETCO como App';
+        };
+
+        installBtn?.addEventListener('click', async () => {
+            const promptEvent = window.__vetcoInstallPrompt;
+            if (promptEvent) {
+                promptEvent.prompt();
+                try {
+                    const choice = await promptEvent.userChoice;
+                    if (choice?.outcome === 'accepted') {
+                        window.__vetcoInstallPrompt = null;
+                        setBadge('Instalando...', 'var(--status-ok-bg)', 'var(--status-ok)');
+                    }
+                } catch (_) {}
+                return;
+            }
+
+            if (!window.isSecureContext) {
+                showGuide('Para instalar como aplicación desde otro equipo o red local, el sitio debe abrirse con HTTPS (en esta misma PC funciona en http://localhost).');
+                return;
+            }
+
+            if (isIos) {
+                showGuide('En Safari (iPhone/iPad): toca el botón Compartir (cuadrado con flecha hacia arriba) y selecciona "Agregar a pantalla de inicio".');
+                return;
+            }
+
+            if (isSafari) {
+                showGuide('En Safari de macOS: abre el menú "Archivo" en la barra superior y elige "Agregar al Dock".');
+                return;
+            }
+
+            showGuide('Si ya la tienes instalada, ábrela desde tu Escritorio o Menú Inicio. Si no, haz clic en el ícono de instalar (⊕) al final de la barra de direcciones o ve al menú del navegador → "Guardar y compartir" → "Instalar página como app".');
+        });
+
+        window.addEventListener('vetco:pwa-install-ready', renderPwaState);
+        window.addEventListener('appinstalled', () => {
+            window.__vetcoInstallPrompt = null;
+            setBadge('App instalada ✓', 'var(--status-ok-bg)', 'var(--status-ok)');
+            installBtn?.classList.add('hidden');
+            guideBox?.classList.add('hidden');
+            installedMsg?.classList.remove('hidden');
+        });
+
+        renderPwaState();
+    }
+
+    // 12. Auto-filtro global en formularios GET (selects, fechas, checkboxes y búsqueda con debounce)
+    const AUTO_FOCUS_KEY = 'vetco_autofocus_search';
+    try {
+        const savedFocusRaw = sessionStorage.getItem(AUTO_FOCUS_KEY);
+        if (savedFocusRaw) {
+            sessionStorage.removeItem(AUTO_FOCUS_KEY);
+            const savedFocus = JSON.parse(savedFocusRaw);
+            if (savedFocus?.path === window.location.pathname && savedFocus?.name) {
+                const targetInput = document.querySelector(
+                    `form[method="GET" i] input[name="${CSS.escape(savedFocus.name)}"]`
+                );
+                if (targetInput && !targetInput.closest('dialog')) {
+                    targetInput.focus();
+                    const len = targetInput.value.length;
+                    if (typeof targetInput.setSelectionRange === 'function') {
+                        targetInput.setSelectionRange(len, len);
+                    }
+                }
+            }
+        }
+    } catch (_) {}
+
+    document.querySelectorAll('form').forEach((form) => {
+        const method = (form.getAttribute('method') || 'GET').toUpperCase();
+        if (method !== 'GET' || form.hasAttribute('data-no-auto-submit') || form.closest('dialog')) {
+            return;
+        }
+
+        let searchTimer = null;
+        const submitFilterForm = (focusFieldName = null) => {
+            if (form.dataset.autoSubmitting === '1') return;
+            form.dataset.autoSubmitting = '1';
+            if (focusFieldName) {
+                try {
+                    sessionStorage.setItem(
+                        AUTO_FOCUS_KEY,
+                        JSON.stringify({ path: window.location.pathname, name: focusFieldName })
+                    );
+                } catch (_) {}
+            }
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        };
+
+        form.querySelectorAll('select, input[type="date"], input[type="checkbox"]').forEach((control) => {
+            if (control.hasAttribute('data-no-auto-submit')) return;
+            control.addEventListener('change', () => {
+                clearTimeout(searchTimer);
+                submitFilterForm();
+            });
+        });
+
+        form.querySelectorAll('input[type="search"], input[name="q"]').forEach((searchInput) => {
+            if (searchInput.hasAttribute('data-no-auto-submit')) return;
+            const initialValue = searchInput.value;
+
+            searchInput.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    if (searchInput.value !== initialValue) {
+                        submitFilterForm(searchInput.name || null);
+                    }
+                }, 450);
+            });
+
+            searchInput.addEventListener('search', () => {
+                clearTimeout(searchTimer);
+                if (searchInput.value === '' && initialValue !== '') {
+                    submitFilterForm(searchInput.name || null);
+                }
+            });
+        });
+    });
+
+    // 13. Vista previa instantánea de imágenes al seleccionar archivo ([data-image-preview-root])
+    document.querySelectorAll('[data-image-preview-root]').forEach((root) => {
+        const fileInput = root.querySelector('[data-image-preview-input]');
+        const img = root.querySelector('[data-image-preview-img]');
+        const placeholder = root.querySelector('[data-image-preview-placeholder]');
+        const meta = root.querySelector('[data-image-preview-meta]');
+        const removeCheckbox = root.querySelector('[data-image-preview-remove]');
+        let objectUrl = null;
+
+        if (!fileInput || !img) return;
+
+        const originalSrc = img.dataset.originalSrc || '';
+        const originalMeta = meta ? meta.textContent : '';
+
+        const revokeCurrent = () => {
+            if (objectUrl) {
+                URL.revokeObjectURL(objectUrl);
+                objectUrl = null;
+            }
+        };
+
+        const syncDisplay = () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (file) {
+                revokeCurrent();
+                objectUrl = URL.createObjectURL(file);
+                img.src = objectUrl;
+                img.classList.remove('hidden', 'opacity-30');
+                placeholder?.classList.add('hidden');
+                if (removeCheckbox) removeCheckbox.checked = false;
+                if (meta) {
+                    const kb = file.size / 1024;
+                    const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${Math.round(kb)} KB`;
+                    meta.textContent = `${file.name} (${sizeLabel}) → se optimizará a WebP`;
+                }
+                return;
+            }
+
+            revokeCurrent();
+            if (originalSrc) {
+                img.src = originalSrc;
+                img.classList.remove('hidden');
+                img.classList.toggle('opacity-30', Boolean(removeCheckbox?.checked));
+                placeholder?.classList.add('hidden');
+            } else {
+                img.src = '';
+                img.classList.add('hidden');
+                placeholder?.classList.remove('hidden');
+            }
+            if (meta) {
+                meta.textContent = removeCheckbox?.checked
+                    ? 'La foto actual se eliminará físicamente al guardar.'
+                    : originalMeta;
+            }
+        };
+
+        fileInput.addEventListener('change', syncDisplay);
+        removeCheckbox?.addEventListener('change', syncDisplay);
+    });
+
+    // 14. Selector de tamaño de letra en vivo con persistencia en servidor ([data-font-size-switch])
+    const syncFontSizeButtons = (activeSize) => {
+        document.querySelectorAll('[data-font-size-switch]').forEach((el) => {
+            const active = el.getAttribute('data-font-size-switch') === activeSize;
+            el.setAttribute('aria-pressed', active ? 'true' : 'false');
+            el.style.backgroundColor = active ? 'var(--surface-card)' : 'transparent';
+            el.style.color = active ? 'var(--brand-primary-light)' : 'var(--text-muted)';
+            el.style.boxShadow = active ? '0 1px 3px rgba(0,0,0,0.22)' : 'none';
+        });
+    };
+
+    syncFontSizeButtons(document.documentElement.getAttribute('data-font-size') || 'md');
+
+    document.querySelectorAll('[data-font-size-switch]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const size = btn.getAttribute('data-font-size-switch');
+            const endpoint = btn.getAttribute('data-font-size-endpoint');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+            if (!size) return;
+            document.documentElement.setAttribute('data-font-size', size);
+            syncFontSizeButtons(size);
+            try {
+                localStorage.setItem('vetco_ui_font_size', size);
+            } catch (_) {}
+
+            // Sincronizar también el radio en Ajustes si está presente
+            const settingsRadio = document.querySelector(`input[name="ui_font_size"][value="${size}"]`);
+            if (settingsRadio) {
+                settingsRadio.checked = true;
+            }
+
+            if (endpoint && csrf) {
+                try {
+                    await fetch(endpoint, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrf,
+                        },
+                        body: JSON.stringify({ font_size: size }),
+                    });
+                } catch (_) {}
+            }
+        });
+    });
+
+    // 10. Helper global fetch con timeout controlado (evita peticiones colgadas con Wi-Fi lento)
+    window.vetcoFetch = async (url, options = {}, timeoutMs = 20000) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    // 11. Indicador inteligente de latencia (barra superior + píldora veterinaria solo si tarda > 700ms)
+    const progressBar = document.getElementById('vetco-top-progress');
+    const latencyPill = document.getElementById('vetco-latency-pill');
+    const latencyText = document.getElementById('vetco-latency-text');
+    let latencyPillTimer = null;
+    let progressTickTimer = null;
+
+    const pickVetMessage = (urlOrAction, isWrite = false) => {
+        const path = String(urlOrAction || '').toLowerCase();
+        if (isWrite) {
+            if (path.includes('/historias') || path.includes('/clinical')) return 'Guardando expediente clínico...';
+            if (path.includes('/pos') || path.includes('/caja') || path.includes('/facturacion')) return 'Registrando operación en caja...';
+            if (path.includes('/compras') || path.includes('/inventario')) return 'Actualizando inventario y lotes...';
+            if (path.includes('/hospitalizacion')) return 'Guardando monitoreo hospitalario...';
+            if (path.includes('/estetica')) return 'Actualizando orden de estética...';
+            return 'Guardando cambios en la clínica...';
+        }
+        if (path.includes('/historias') || path.includes('/clinical')) return 'Consultando expediente clínico...';
+        if (path.includes('/pacientes')) return 'Cargando ficha de pacientes...';
+        if (path.includes('/propietarios')) return 'Cargando directorio de propietarios...';
+        if (path.includes('/agenda') || path.includes('/citas')) return 'Sincronizando agenda clínica...';
+        if (path.includes('/inventario') || path.includes('/compras') || path.includes('/kardex')) return 'Verificando inventario y lotes...';
+        if (path.includes('/pos') || path.includes('/caja') || path.includes('/ventas')) return 'Cargando punto de venta y caja...';
+        if (path.includes('/hospitalizacion')) return 'Consultando tablero de hospitalización...';
+        if (path.includes('/estetica')) return 'Cargando órdenes de estética...';
+        if (path.includes('/portal')) return 'Consultando información de tus mascotas...';
+        return 'Conectando con la clínica...';
+    };
+
+    const stopLatencyIndicator = () => {
+        clearTimeout(latencyPillTimer);
+        clearTimeout(progressTickTimer);
+        if (progressBar) {
+            progressBar.classList.remove('is-active');
+            progressBar.style.width = '0%';
+        }
+        if (latencyPill) {
+            latencyPill.classList.remove('is-visible');
+            latencyPill.setAttribute('aria-hidden', 'true');
+            latencyPill.hidden = true;
+        }
+    };
+
+    const startLatencyIndicator = (message) => {
+        stopLatencyIndicator();
+        if (progressBar) {
+            progressBar.style.width = '24%';
+            progressBar.classList.add('is-active');
+            progressTickTimer = setTimeout(() => {
+                if (progressBar.classList.contains('is-active')) {
+                    progressBar.style.width = '78%';
+                }
+            }, 350);
+        }
+        latencyPillTimer = setTimeout(() => {
+            if (latencyText && message) latencyText.textContent = message;
+            if (latencyPill) {
+                latencyPill.hidden = false;
+                latencyPill.setAttribute('aria-hidden', 'false');
+                requestAnimationFrame(() => latencyPill.classList.add('is-visible'));
+            }
+        }, 700);
+    };
+
+    window.vetcoLatency = { start: startLatencyIndicator, stop: stopLatencyIndicator };
+    window.addEventListener('pageshow', stopLatencyIndicator);
+
+    document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target?.closest?.('a[href]');
+        if (!link) return;
+        const href = link.getAttribute('href') || '';
+        if (
+            !href ||
+            href.startsWith('#') ||
+            href.startsWith('javascript:') ||
+            href.startsWith('mailto:') ||
+            href.startsWith('tel:') ||
+            link.hasAttribute('download') ||
+            link.getAttribute('target') === '_blank' ||
+            link.hasAttribute('data-no-progress')
+        ) {
+            return;
+        }
+        try {
+            const targetUrl = new URL(link.href, window.location.origin);
+            if (targetUrl.origin !== window.location.origin) return;
+            if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash) return;
+            startLatencyIndicator(pickVetMessage(targetUrl.pathname, false));
+        } catch (_) {}
+    });
+
+    document.addEventListener('submit', (e) => {
+        if (e.defaultPrevented) return;
+        const form = e.target;
+        if (!form || form.tagName !== 'FORM' || form.hasAttribute('data-no-progress')) return;
+        const method = (form.getAttribute('method') || 'GET').toUpperCase();
+        startLatencyIndicator(pickVetMessage(form.action || window.location.pathname, method !== 'GET'));
+    });
+
+    // 12. Autoguardado local ligero en localStorage ([data-vetco-autosave="clave"]) — 0 peticiones al servidor
+    const AUTOSAVE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+    document.querySelectorAll('form[data-vetco-autosave]').forEach((form) => {
+        const key = form.getAttribute('data-vetco-autosave');
+        if (!key) return;
+        const storageKey = `vetco_autosave_${key}`;
+        const statusBadge = form.querySelector('[data-autosave-status]');
+        let saveTimer = null;
+
+        const collectFormData = () => {
+            const payload = {};
+            const elements = form.querySelectorAll('input[name], select[name], textarea[name]');
+            elements.forEach((el) => {
+                const name = el.name;
+                if (!name || name === '_token' || name === '_method' || name.startsWith('_vetco_modal')) return;
+                const type = (el.type || '').toLowerCase();
+                if (type === 'file' || type === 'password' || type === 'submit' || type === 'button') return;
+
+                if (type === 'checkbox') {
+                    if (name.endsWith('[]')) {
+                        if (!Array.isArray(payload[name])) payload[name] = [];
+                        if (el.checked) payload[name].push(el.value);
+                    } else {
+                        payload[name] = el.checked ? (el.value || '1') : '';
+                    }
+                    return;
+                }
+                if (type === 'radio') {
+                    if (el.checked) payload[name] = el.value;
+                    return;
+                }
+                payload[name] = el.value;
+            });
+            return payload;
+        };
+
+        const applyDraftData = (data) => {
+            form.dispatchEvent(new CustomEvent('vetco:autosave-restore', { detail: { data } }));
+
+            Object.entries(data).forEach(([name, value]) => {
+                const safeName = (window.CSS && typeof window.CSS.escape === 'function')
+                    ? window.CSS.escape(name)
+                    : name.replace(/["\\]/g, '\\$&');
+                const nodes = form.querySelectorAll(`[name="${safeName}"]`);
+                if (nodes.length === 0) return;
+
+                if (Array.isArray(value)) {
+                    const set = new Set(value.map(String));
+                    nodes.forEach((cb) => {
+                        if (cb.type === 'checkbox') cb.checked = set.has(String(cb.value));
+                    });
+                    return;
+                }
+
+                nodes.forEach((el) => {
+                    const type = (el.type || '').toLowerCase();
+                    if (type === 'checkbox') {
+                        el.checked = value !== '' && value !== false && value !== '0';
+                    } else if (type === 'radio') {
+                        el.checked = String(el.value) === String(value);
+                    } else if (type !== 'file' && type !== 'password') {
+                        el.value = String(value ?? '');
+                    }
+                });
+            });
+        };
+
+        const saveNow = () => {
+            try {
+                const data = collectFormData();
+                localStorage.setItem(storageKey, JSON.stringify({ savedAt: Date.now(), data }));
+                if (statusBadge) {
+                    const now = new Date();
+                    const hh = String(now.getHours()).padStart(2, '0');
+                    const mm = String(now.getMinutes()).padStart(2, '0');
+                    statusBadge.textContent = `Respaldo local · ${hh}:${mm}`;
+                    statusBadge.classList.remove('hidden');
+                }
+            } catch (_) {}
+        };
+
+        const scheduleSave = () => {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveNow, 900);
+        };
+
+        form.addEventListener('input', scheduleSave);
+        form.addEventListener('change', scheduleSave);
+
+        form.addEventListener('submit', (e) => {
+            if (e.defaultPrevented) return;
+            clearTimeout(saveTimer);
+            try {
+                localStorage.removeItem(storageKey);
+            } catch (_) {}
+        });
+
+        // Si no estamos recuperando un error del servidor, ofrecer restaurar respaldo local si existe
+        if (!document.getElementById('vetco-old-input')) {
+            try {
+                const raw = localStorage.getItem(storageKey);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const ageMs = Date.now() - Number(parsed?.savedAt || 0);
+                    if (parsed?.data && ageMs >= 0 && ageMs <= AUTOSAVE_MAX_AGE_MS) {
+                        const mins = Math.max(1, Math.round(ageMs / 60000));
+                        const ageLabel = mins < 60
+                            ? `hace ${mins} min`
+                            : `hace ${Math.round(mins / 60)} h`;
+
+                        const banner = document.createElement('div');
+                        banner.className = 'vetco-card p-3 flex flex-wrap items-center justify-between gap-2 text-xs';
+                        banner.style.borderColor = 'var(--brand-primary)';
+                        banner.style.background = 'var(--brand-primary-soft)';
+                        banner.innerHTML = `
+                            <div class="flex items-center gap-2 font-medium" style="color: var(--text-primary);">
+                                <span class="h-2 w-2 rounded-full shrink-0" style="background: var(--brand-primary);"></span>
+                                <span>Se encontró un respaldo local sin guardar (${ageLabel}). ¿Deseas recuperarlo?</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" data-as-restore class="vetco-btn vetco-btn-primary text-xs py-1 px-3 min-h-[30px]">Restaurar borrador</button>
+                                <button type="button" data-as-discard class="vetco-btn vetco-btn-outline text-xs py-1 px-2.5 min-h-[30px]">Descartar</button>
+                            </div>
+                        `;
+                        form.prepend(banner);
+
+                        banner.querySelector('[data-as-restore]')?.addEventListener('click', () => {
+                            applyDraftData(parsed.data);
+                            banner.remove();
+                            if (statusBadge) {
+                                statusBadge.textContent = 'Borrador restaurado';
+                                statusBadge.classList.remove('hidden');
+                            }
+                        });
+                        banner.querySelector('[data-as-discard]')?.addEventListener('click', () => {
+                            try { localStorage.removeItem(storageKey); } catch (_) {}
+                            banner.remove();
+                        });
+                    } else {
+                        localStorage.removeItem(storageKey);
+                    }
+                }
+            } catch (_) {}
+        }
+    });
 });

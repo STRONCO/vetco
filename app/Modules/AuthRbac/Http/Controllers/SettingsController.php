@@ -46,6 +46,7 @@ class SettingsController extends Controller
         $validated = $request->validate([
             'ui_theme' => ['required', Rule::in(['dark', 'light', 'purple'])],
             'ui_accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'ui_font_size' => ['nullable', Rule::in(['sm', 'md', 'lg', 'xl'])],
             'preferred_agenda_view' => ['required', Rule::in(['day', 'list', 'week', 'month'])],
             'phone' => ['nullable', 'string', 'max:30'],
             'professional_license' => ['nullable', 'string', 'max:60'],
@@ -60,6 +61,10 @@ class SettingsController extends Controller
             $validated['ui_accent'] = strtolower((string) $validated['ui_accent']);
         } else {
             unset($validated['ui_accent']);
+        }
+
+        if (empty($validated['ui_font_size'])) {
+            unset($validated['ui_font_size']);
         }
 
         $request->user()->update($validated);

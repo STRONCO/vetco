@@ -44,6 +44,7 @@ class Phase4AndSettingsTest extends TestCase
             ->put(route('app.settings.preferences'), [
                 'ui_theme' => 'light',
                 'ui_accent' => '#8b5cf6',
+                'ui_font_size' => 'lg',
                 'preferred_agenda_view' => 'list',
                 'phone' => '618-111-2233',
                 'professional_license' => 'CED-998877',
@@ -54,12 +55,21 @@ class Phase4AndSettingsTest extends TestCase
         $vet->refresh();
         $this->assertSame('light', $vet->ui_theme);
         $this->assertSame('#8b5cf6', $vet->ui_accent);
+        $this->assertSame('lg', $vet->resolvedUiFontSize());
         $this->assertSame('list', $vet->preferred_agenda_view);
         $this->assertSame('CED-998877', $vet->professional_license);
 
-        // Propietario también puede elegir su propio modo y color de acento personalizado
+        // Propietario también puede elegir su propio modo, color y tamaño de letra
         $ownerUser = User::query()->where('user_type', 'owner')->first();
         if ($ownerUser !== null) {
+            $this->actingAs($ownerUser)
+                ->patchJson(route('preferences.theme'), [
+                    'font_size' => 'xl',
+                ])
+                ->assertOk()
+                ->assertJson(['ok' => true, 'font_size' => 'xl']);
+            $this->assertSame('xl', $ownerUser->fresh()->resolvedUiFontSize());
+
             $this->actingAs($ownerUser)
                 ->patchJson(route('preferences.theme'), [
                     'theme' => 'dark',

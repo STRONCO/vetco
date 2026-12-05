@@ -13,8 +13,9 @@
         />
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <!-- COLUMNA 1: PREFERENCIAS PERSONALES Y TEMA VISUAL -->
-            <section class="xl:col-span-5 vetco-card overflow-hidden">
+            <!-- COLUMNA 1: PREFERENCIAS PERSONALES + ACCESO COMO APP -->
+            <div class="xl:col-span-5 space-y-6">
+            <section class="vetco-card overflow-hidden">
                 <div class="px-5 py-4 border-b" style="border-color: var(--border-subtle); background: var(--surface-subtle);">
                     <h3 class="text-sm font-bold">Apariencia y Preferencias Personales</h3>
                     <p class="text-xs" style="color: var(--text-muted);">Se sincronizan con tu cuenta en cualquier dispositivo.</p>
@@ -27,6 +28,7 @@
                     @php
                         $currentTheme = $user->resolvedUiTheme();
                         $currentAccent = $user->resolvedUiAccent();
+                        $currentFontSize = $user->resolvedUiFontSize();
                     @endphp
                     <div class="space-y-4">
                         <div class="space-y-2">
@@ -88,6 +90,33 @@
                                 </label>
                             </div>
                         </div>
+
+                        <div class="space-y-2">
+                            <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary);">Tamaño de Letra</label>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                @foreach([
+                                    'sm' => ['short' => 'A-', 'label' => 'Compacta'],
+                                    'md' => ['short' => 'A', 'label' => 'Normal'],
+                                    'lg' => ['short' => 'A+', 'label' => 'Grande'],
+                                    'xl' => ['short' => 'A++', 'label' => 'Extra'],
+                                ] as $fsKey => $fsMeta)
+                                    <label class="cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="ui_font_size"
+                                            value="{{ $fsKey }}"
+                                            @checked($currentFontSize === $fsKey)
+                                            onchange="document.documentElement.setAttribute('data-font-size', '{{ $fsKey }}'); localStorage.setItem('vetco_ui_font_size', '{{ $fsKey }}');"
+                                            class="peer sr-only"
+                                        >
+                                        <div class="rounded-xl px-3 py-2.5 border-2 text-center transition peer-checked:border-blue-500" style="border-color: var(--border-subtle); background: var(--surface-subtle);">
+                                            <div class="text-sm font-extrabold">{{ $fsMeta['short'] }}</div>
+                                            <div class="text-[11px]" style="color: var(--text-muted);">{{ $fsMeta['label'] }}</div>
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -121,6 +150,65 @@
                     </div>
                 </form>
             </section>
+
+            <!-- TARJETA PWA: INSTALAR VETCO COMO APLICACIÓN -->
+            <section class="vetco-card overflow-hidden" data-pwa-card>
+                <div class="px-5 py-4 border-b flex items-center justify-between gap-2" style="border-color: var(--border-subtle); background: var(--surface-subtle);">
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold">Aplicación de Escritorio y Móvil</h3>
+                        <p class="text-xs" style="color: var(--text-muted);">Crea un acceso directo en ventana propia sin barra de navegador.</p>
+                    </div>
+                    <span
+                        data-pwa-status-badge
+                        class="vetco-badge shrink-0"
+                        style="background: var(--surface-elevated); color: var(--text-secondary);"
+                    >
+                        Acceso rápido
+                    </span>
+                </div>
+
+                <div class="p-5 space-y-4">
+                    <div class="flex items-start gap-3.5">
+                        <span class="inline-flex h-11 w-11 items-center justify-center rounded-xl shrink-0 shadow-sm" style="background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-primary-strong) 100%);">
+                            <svg viewBox="0 0 40 40" class="h-6 w-6" fill="none" aria-hidden="true">
+                                <path d="M17 7h6v10h10v6H23v10h-6V23H7v-6h10V7z" fill="#FFFFFF"/>
+                            </svg>
+                        </span>
+                        <div class="space-y-1 text-xs" style="color: var(--text-secondary);">
+                            <p class="font-bold text-sm" style="color: var(--text-primary);">VETCO App</p>
+                            <p>Abre el sistema desde tu Escritorio, Menú Inicio o pantalla de inicio del celular como una app nativa, siempre actualizada al instante.</p>
+                        </div>
+                    </div>
+
+                    <div
+                        data-pwa-installed-msg
+                        class="hidden rounded-xl border px-3.5 py-2.5 text-xs font-semibold"
+                        style="background: var(--status-ok-bg); border-color: var(--status-ok); color: var(--status-ok);"
+                    >
+                        ✓ Estás usando VETCO instalada como aplicación.
+                    </div>
+
+                    <div
+                        data-pwa-guide
+                        class="hidden rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"
+                        style="background: var(--surface-subtle); border-color: var(--border-strong); color: var(--text-secondary);"
+                    >
+                        <p data-pwa-guide-text></p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[11px]" style="color: var(--text-muted);">Compatible con Chrome, Edge, Android e iOS</span>
+                        <button
+                            type="button"
+                            data-pwa-install-btn
+                            class="vetco-btn vetco-btn-primary text-xs"
+                        >
+                            <span data-pwa-btn-label>Instalar VETCO como App</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+            </div>
 
             <!-- COLUMNA 2: CONFIGURACIÓN DE CLÍNICA, SUCURSAL Y PLANTILLAS -->
             <section class="xl:col-span-7 vetco-card overflow-hidden">

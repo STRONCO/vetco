@@ -2,13 +2,25 @@
 @php
     $htmlTheme = auth()->user()?->resolvedUiTheme() ?? 'dark';
     $htmlAccent = auth()->user()?->resolvedUiAccent() ?? '#3b82f6';
+    $htmlFontSize = auth()->user()?->resolvedUiFontSize() ?? 'md';
 @endphp
-<html lang="es-MX" data-theme="{{ $htmlTheme }}" data-accent="{{ $htmlAccent }}" data-sidebar="expanded" style="--user-accent: {{ $htmlAccent }};">
+<html lang="es-MX" data-theme="{{ $htmlTheme }}" data-accent="{{ $htmlAccent }}" data-font-size="{{ $htmlFontSize }}" data-sidebar="expanded" style="--user-accent: {{ $htmlAccent }};">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="{{ $htmlAccent }}">
+    <meta name="application-name" content="VETCO">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="VETCO">
+    <link rel="manifest" href="{{ asset('manifest.json') }}?v=2">
+    <link rel="icon" href="{{ asset('favicon.ico') }}?v=2" sizes="any">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('icons/icon-180.png') }}?v=2">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('icons/icon-192.png') }}?v=2">
     <title>@yield('title', 'Panel de Control') — VETCO</title>
+    <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0e1118;color:#f1f5f9}html[data-theme="light"],html[data-theme="light"] body{background:#f8fafc;color:#0f172a}</style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
@@ -17,16 +29,30 @@
             try {
                 localStorage.setItem('vetco_ui_theme', '{{ $htmlTheme }}');
                 localStorage.setItem('vetco_ui_accent', '{{ $htmlAccent }}');
+                localStorage.setItem('vetco_ui_font_size', '{{ $htmlFontSize }}');
                 var savedSidebar = localStorage.getItem('vetco_sidebar_state');
                 if (savedSidebar === 'collapsed' || savedSidebar === 'expanded') {
                     document.documentElement.setAttribute('data-sidebar', savedSidebar);
                 }
             } catch (_) {}
+            window.__vetcoInstallPrompt = null;
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();
+                window.__vetcoInstallPrompt = e;
+                window.dispatchEvent(new CustomEvent('vetco:pwa-install-ready'));
+            });
         })();
     </script>
     @vite(['resources/css/app.css', 'resources/css/print.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-dvh antialiased selection:bg-blue-500/30">
+<div id="vetco-top-progress" class="no-print" aria-hidden="true"></div>
+<div id="vetco-latency-pill" class="no-print" role="status" aria-live="polite" aria-hidden="true" hidden>
+    <span class="vetco-paw-pulse" aria-hidden="true">
+        <svg width="16" height="16" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="7.5" cy="8.5" r="2"/><circle cx="12" cy="6.5" r="2"/><circle cx="16.5" cy="8.5" r="2"/><path d="M12 11c-2.6 0-5 2.1-5 4.6 0 1.4 1.1 2.4 2.5 2.4 1 0 1.7-.4 2.5-.4s1.5.4 2.5.4c1.4 0 2.5-1 2.5-2.4 0-2.5-2.4-4.6-5-4.6z"/></svg>
+    </span>
+    <span id="vetco-latency-text">Conectando con la clínica...</span>
+</div>
 @php
     $user = auth()->user();
     $primaryRole = $user?->roles?->first()?->name ?? 'staff';
@@ -64,7 +90,7 @@
         <div class="sidebar-brand-wrap flex items-center justify-between gap-2 px-4 h-16 border-b shrink-0" style="border-color: var(--border-subtle);">
             <a href="{{ route('app.dashboard') }}" class="flex items-center gap-3 min-w-0" title="VETCO — Panel de Control">
                 <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl shrink-0 shadow-sm" style="background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-primary-strong) 100%);">
-                    <svg viewBox="0 0 40 40" class="h-5.5 w-5.5" fill="none" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 40 40" class="h-5.5 w-5.5" fill="none" aria-hidden="true">
                         <path d="M17 7h6v10h10v6H23v10h-6V23H7v-6h10V7z" fill="#FFFFFF"/>
                     </svg>
                 </span>

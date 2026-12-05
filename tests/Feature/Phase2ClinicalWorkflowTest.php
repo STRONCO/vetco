@@ -249,4 +249,60 @@ class Phase2ClinicalWorkflowTest extends TestCase
         $downloadRes->assertOk();
         $this->assertStringContainsString('attachment', (string) $downloadRes->headers->get('content-disposition'));
     }
+
+    public function test_can_save_clinical_record_draft_without_chief_complaint_and_finalize_later(): void
+    {
+        $vet = User::query()->where('email', 'laura.gomez@vetco.mx')->firstOrFail();
+        $owner = Owner::query()->withoutClinicScope()->firstOrFail();
+
+        $this->actingAs($vet)->post(route('app.patients.store'), [
+            'owner_id' => $owner->id,
+            'name' => 'Kira',
+            'species' => 'Canino',
+            'breed' => 'Mestizo',
+            'sex' => 'Hembra',
+            'birth_date' => '2023-05-15',
+            'current_weight_kg' => 9.5,
+            'reproductive_status' => 'Entero',
+        ])->assertRedirect();
+
+        $patient = Patient::query()->withoutClinicScope()->where('name', 'Kira')->firstOrFail();
+
+        // Guardar como finalizada sin chief_complaint debe fallar validación
+        $this->actingAs($vet)->post(route('app.clinical.store'), [
+            'consultation_date' => now()->toDateString(),
+            'patient_id' => $patient->id,
+            'veterinarian_id' => $vet->id,
+            'vet_name_snapshot' => $vet->name,
+            'vet_license_snapshot' => 'CED-12345',
+            'status' => 'finalized',
+        ])->assertSessionHasErrors('chief_complaint');
+
+        // Guardar como borrador sin chief_complaint ni vet_license_snapshot debe funcionar
+        $this->actingAs($vet)->post(route('app.clinical.store'), [
+            'consultation_date' => now()->toDateString(),
+            'patient_id' => $patient->id,
+            'veterinarian_id' => $vet->id,
+            'status' => 'draft',
+        ])->assertRedirect();
+
+        $draft = ClinicalRecord::query()->withoutClinicScope()->where('patient_id', $patient->id)->firstOrFail();
+        $this->assertSame('draft', $draft->status);
+        $this->assertSame('', $draft->chief_complaint);
+
+        // Finalizar el borrador luego de completar los datos
+        $this->actingAs($vet)->put(route('app.clinical.update', $draft), [
+            'consultation_date' => now()->toDateString(),
+            'patient_id' => $patient->id,
+            'veterinarian_id' => $vet->id,
+            'vet_name_snapshot' => $vet->name,
+            'vet_license_snapshot' => 'CED-998877',
+            'chief_complaint' => 'Revisión general y vacunación anual',
+            'status' => 'finalized',
+        ])->assertRedirect();
+
+        $draft->refresh();
+        $this->assertSame('finalized', $draft->status);
+        $this->assertSame('Revisión general y vacunación anual', $draft->chief_complaint);
+    }
 }

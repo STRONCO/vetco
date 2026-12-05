@@ -18,8 +18,9 @@ class UpdateThemeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'theme' => ['nullable', 'required_without:accent', 'string', Rule::in(['dark', 'light', 'purple'])],
-            'accent' => ['nullable', 'required_without:theme', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme' => ['nullable', 'required_without_all:accent,font_size', 'string', Rule::in(['dark', 'light', 'purple'])],
+            'accent' => ['nullable', 'required_without_all:theme,font_size', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'font_size' => ['nullable', 'required_without_all:theme,accent', 'string', Rule::in(['sm', 'md', 'lg', 'xl'])],
         ];
     }
 }

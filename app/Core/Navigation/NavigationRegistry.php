@@ -8,10 +8,23 @@ use App\Modules\Appointments\Models\Appointment;
 use App\Modules\Grooming\Models\GroomingOrder;
 use App\Modules\Hospitalization\Models\Hospitalization;
 use App\Modules\Inventory\Models\Product;
+use Illuminate\Support\Facades\Cache;
 
 class NavigationRegistry
 {
+    private const COUNTS_TTL_SECONDS = 45;
+
     public function __construct(private readonly ClinicContext $context) {}
+
+    public static function forgetCountsCache(int $clinicId, int $branchId): void
+    {
+        Cache::forget(self::countsCacheKey($clinicId, $branchId));
+    }
+
+    private static function countsCacheKey(int $clinicId, int $branchId): string
+    {
+        return sprintf('vetco:nav_counts:%d:%d:%s', $clinicId, $branchId, today()->toDateString());
+    }
 
     /**
      * Construye dinámicamente los grupos y elementos del menú lateral
@@ -21,39 +34,55 @@ class NavigationRegistry
      */
     public function sidebarGroups(User $user): array
     {
+        $clinicId = (int) ($this->context->clinicId() ?? 0);
         $branchId = (int) ($this->context->branchId() ?? 0);
 
-        $todayAppointments = $user->can('appointments.view')
-            ? Appointment::query()
-                ->whereDate('scheduled_start', today())
-                ->whereIn('status', ['programada', 'confirmada', 'en_consulta'])
-                ->count()
-            : 0;
+        $needsAnyCount = $user->can('appointments.view')
+            || $user->can('hospitalization.view')
+            || $user->can('grooming.orders.view')
+            || $user->can('inventory.products.view');
 
-        $admittedCount = ($user->can('hospitalization.view') && $branchId > 0)
-            ? Hospitalization::query()
-                ->where('branch_id', $branchId)
-                ->where('status', 'admitted')
-                ->count()
-            : 0;
+        $counts = ($needsAnyCount && $clinicId > 0)
+            ? Cache::remember(
+                self::countsCacheKey($clinicId, $branchId),
+                self::COUNTS_TTL_SECONDS,
+                static function () use ($branchId): array {
+                    return [
+                        'today_appointments' => Appointment::query()
+                            ->whereDate('scheduled_start', today())
+                            ->whereIn('status', ['programada', 'confirmada', 'en_consulta'])
+                            ->count(),
+                        'admitted' => $branchId > 0
+                            ? Hospitalization::query()
+                                ->where('branch_id', $branchId)
+                                ->where('status', 'admitted')
+                                ->count()
+                            : 0,
+                        'active_grooming' => $branchId > 0
+                            ? GroomingOrder::query()
+                                ->where('branch_id', $branchId)
+                                ->whereIn('status', ['scheduled', 'checked_in', 'in_progress', 'ready_for_pickup'])
+                                ->count()
+                            : 0,
+                        'low_stock' => $branchId > 0
+                            ? Product::query()
+                                ->where('is_active', true)
+                                ->where('track_inventory', true)
+                                ->whereRaw(
+                                    'COALESCE((SELECT SUM(quantity_on_hand) FROM product_batches WHERE product_batches.product_id = products.id AND product_batches.branch_id = ? AND product_batches.deleted_at IS NULL), 0) <= products.min_stock',
+                                    [$branchId]
+                                )
+                                ->count()
+                            : 0,
+                    ];
+                }
+            )
+            : ['today_appointments' => 0, 'admitted' => 0, 'active_grooming' => 0, 'low_stock' => 0];
 
-        $activeGroomingCount = ($user->can('grooming.orders.view') && $branchId > 0)
-            ? GroomingOrder::query()
-                ->where('branch_id', $branchId)
-                ->whereIn('status', ['scheduled', 'checked_in', 'in_progress', 'ready_for_pickup'])
-                ->count()
-            : 0;
-
-        $lowStockCount = ($user->can('inventory.products.view') && $branchId > 0)
-            ? Product::query()
-                ->where('is_active', true)
-                ->where('track_inventory', true)
-                ->whereRaw(
-                    'COALESCE((SELECT SUM(quantity_on_hand) FROM product_batches WHERE product_batches.product_id = products.id AND product_batches.branch_id = ? AND product_batches.deleted_at IS NULL), 0) <= products.min_stock',
-                    [$branchId]
-                )
-                ->count()
-            : 0;
+        $todayAppointments = $user->can('appointments.view') ? (int) $counts['today_appointments'] : 0;
+        $admittedCount = $user->can('hospitalization.view') ? (int) $counts['admitted'] : 0;
+        $activeGroomingCount = $user->can('grooming.orders.view') ? (int) $counts['active_grooming'] : 0;
+        $lowStockCount = $user->can('inventory.products.view') ? (int) $counts['low_stock'] : 0;
 
         $groups = [
             [

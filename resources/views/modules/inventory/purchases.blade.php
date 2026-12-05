@@ -17,10 +17,19 @@
             </x-slot:actions>
         </x-ui.page-header>
 
-        <form method="POST" action="{{ route('app.inventory.purchases.store') }}" class="vetco-card p-5 space-y-4">
+        <form
+            id="po-receive-form"
+            method="POST"
+            action="{{ route('app.inventory.purchases.store') }}"
+            data-vetco-autosave="purchase_{{ auth()->id() }}"
+            class="vetco-card p-5 space-y-4"
+        >
             @csrf
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <h3 class="text-base font-bold">Recibir Nueva Compra</h3>
+                <div class="flex items-center gap-2.5">
+                    <h3 class="text-base font-bold">Recibir Nueva Compra</h3>
+                    <span data-autosave-status class="hidden text-[11px] font-medium px-2.5 py-0.5 rounded-full border" style="background: var(--surface-subtle); border-color: var(--border-subtle); color: var(--text-muted);"></span>
+                </div>
                 <span class="text-xs" style="color: var(--text-muted);">¿No aparece un producto? Créalo al instante con <strong>+ Nuevo Producto</strong> arriba.</span>
             </div>
 
@@ -285,6 +294,29 @@
             }
         }
 
+        // Restaurar filas dinámicas si el usuario recupera un borrador local de localStorage
+        document.getElementById('po-receive-form')?.addEventListener('vetco:autosave-restore', (e) => {
+            const data = e.detail?.data || {};
+            const rowsByIdx = {};
+            Object.entries(data).forEach(([k, v]) => {
+                const m = k.match(/^items\[(\d+)\]\[(\w+)\]$/);
+                if (!m) return;
+                const idx = Number(m[1]);
+                if (!rowsByIdx[idx]) rowsByIdx[idx] = {};
+                rowsByIdx[idx][m[2]] = v;
+            });
+            const indices = Object.keys(rowsByIdx).map(Number).sort((a, b) => a - b);
+            if (indices.length > 0) {
+                const container = document.getElementById('po-items-container');
+                if (container) {
+                    container.innerHTML = '';
+                    poRowIndex = 0;
+                    indices.forEach((idx) => addPurchaseRow(rowsByIdx[idx]));
+                    setTimeout(() => recalcPurchaseSubtotal(), 0);
+                }
+            }
+        });
+
         function removePurchaseRow(btn) {
             const rows = document.querySelectorAll('#po-items-container .po-row');
             if (rows.length <= 1) return;
@@ -322,7 +354,8 @@
 
             try {
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                const res = await fetch(@js(route('app.inventory.products.store')), {
+                const doFetch = typeof window.vetcoFetch === 'function' ? window.vetcoFetch : fetch;
+                const res = await doFetch(@js(route('app.inventory.products.store')), {
                     method: 'POST',
                     headers: {
                         Accept: 'application/json',

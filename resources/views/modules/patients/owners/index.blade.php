@@ -41,19 +41,26 @@
         </x-ui.page-header>
 
         <form method="GET" action="{{ route('app.owners.index') }}" class="vetco-card p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div class="sm:col-span-6">
+            <div class="sm:col-span-5">
                 <input type="search" name="q" value="{{ $search }}" class="vetco-input text-xs" placeholder="Buscar por nombre, teléfono, documento o correo...">
             </div>
-            <div class="sm:col-span-3">
+            <div class="sm:col-span-2">
                 <select name="portal" class="vetco-input text-xs">
                     <option value="">Todos (Portal)</option>
                     <option value="enabled" @selected($portalFilter === 'enabled')>Con Portal Activo</option>
                     <option value="disabled" @selected($portalFilter === 'disabled')>Sin Portal</option>
                 </select>
             </div>
+            <div class="sm:col-span-2">
+                <select name="status" class="vetco-input text-xs" aria-label="Estado de propietarios">
+                    <option value="active" @selected($statusFilter === 'active')>Activos</option>
+                    <option value="inactive" @selected($statusFilter === 'inactive')>Inactivos</option>
+                    <option value="all" @selected($statusFilter === 'all')>Todos</option>
+                </select>
+            </div>
             <div class="sm:col-span-3 flex gap-2">
                 <button type="submit" class="vetco-btn vetco-btn-primary flex-1 text-xs min-h-[38px]">Filtrar</button>
-                @if($search !== '' || $portalFilter !== '')
+                @if($search !== '' || $portalFilter !== '' || $statusFilter !== 'active')
                     <a href="{{ route('app.owners.index') }}" class="vetco-btn vetco-btn-outline text-xs min-h-[38px]">Limpiar</a>
                 @endif
             </div>
@@ -73,9 +80,14 @@
                     </thead>
                     <tbody>
                         @forelse($owners as $owner)
-                            <tr>
+                            <tr class="{{ $owner->is_active ? '' : 'opacity-75' }}">
                                 <td>
-                                    <div class="font-bold text-sm">{{ $owner->full_name }}</div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-bold text-sm">{{ $owner->full_name }}</span>
+                                        @if(! $owner->is_active)
+                                            <x-ui.badge tone="warning">Inactivo</x-ui.badge>
+                                        @endif
+                                    </div>
                                     <div class="text-[11px]" style="color: var(--text-muted);">{{ $owner->document_id ?: 'Sin documento' }}</div>
                                 </td>
                                 <td class="text-xs">
@@ -85,8 +97,14 @@
                                 <td>
                                     <div class="flex flex-wrap gap-1.5">
                                         @forelse($owner->patients as $pet)
-                                            <a href="{{ route('app.patients.show', $pet) }}" class="vetco-badge hover:underline" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">
-                                                {{ $pet->name }} · {{ $pet->species }}
+                                            <a
+                                                href="{{ route('app.patients.show', $pet) }}"
+                                                class="vetco-badge hover:underline"
+                                                style="{{ $pet->is_active
+                                                    ? 'background: var(--brand-primary-soft); color: var(--brand-primary-light);'
+                                                    : 'background: var(--surface-elevated); color: var(--text-muted);' }}"
+                                            >
+                                                {{ $pet->name }} · {{ $pet->species }}@if(! $pet->is_active) (Inactiva)@endif
                                             </a>
                                         @empty
                                             <span class="text-xs" style="color: var(--text-muted);">Sin mascotas</span>
@@ -94,28 +112,59 @@
                                     </div>
                                 </td>
                                 <td>
-                                    @if($owner->portal_enabled)
+                                    @if($owner->portal_enabled && $owner->is_active)
                                         <x-ui.badge tone="success">Activo</x-ui.badge>
+                                    @elseif($owner->portal_enabled && ! $owner->is_active)
+                                        <x-ui.badge tone="warning">Pausado</x-ui.badge>
                                     @else
                                         <x-ui.badge tone="neutral">Inactivo</x-ui.badge>
                                     @endif
                                 </td>
                                 <td class="text-right">
                                     @can('update', $owner)
-                                        <button type="button" class="vetco-btn vetco-btn-outline text-xs py-1 px-3 min-h-[32px]" onclick="openOwnerModal({{ Js::from([
-                                            'url' => route('app.owners.update', $owner),
-                                            'full_name' => $owner->full_name,
-                                            'document_id' => $owner->document_id,
-                                            'phone' => $owner->phone,
-                                            'secondary_phone' => $owner->secondary_phone,
-                                            'email' => $owner->email,
-                                            'address' => $owner->address,
-                                            'tax_id' => $owner->tax_id,
-                                            'tax_name' => $owner->tax_name,
-                                            'notes' => $owner->notes,
-                                            'portal_enabled' => $owner->portal_enabled,
-                                            'has_user' => $owner->user_id !== null,
-                                        ]) }})">Editar</button>
+                                        <div class="inline-flex items-center justify-end gap-1.5">
+                                            <button type="button" class="vetco-btn vetco-btn-outline text-xs py-1 px-3 min-h-[32px]" onclick="openOwnerModal({{ Js::from([
+                                                'url' => route('app.owners.update', $owner),
+                                                'full_name' => $owner->full_name,
+                                                'document_id' => $owner->document_id,
+                                                'phone' => $owner->phone,
+                                                'secondary_phone' => $owner->secondary_phone,
+                                                'email' => $owner->email,
+                                                'address' => $owner->address,
+                                                'tax_id' => $owner->tax_id,
+                                                'tax_name' => $owner->tax_name,
+                                                'notes' => $owner->notes,
+                                                'portal_enabled' => $owner->portal_enabled,
+                                                'has_user' => $owner->user_id !== null,
+                                            ]) }})">Editar</button>
+
+                                            @if($owner->is_active && $owner->active_patients_count > 0)
+                                                <button
+                                                    type="button"
+                                                    disabled
+                                                    class="vetco-btn vetco-btn-outline text-xs py-1 px-2.5 min-h-[32px] opacity-40 cursor-not-allowed"
+                                                    title="Desactiva primero sus {{ $owner->active_patients_count }} mascota(s) activa(s)"
+                                                >
+                                                    Desactivar
+                                                </button>
+                                            @else
+                                                <form
+                                                    method="POST"
+                                                    action="{{ route('app.owners.toggle-status', $owner) }}"
+                                                    data-confirm="{{ $owner->is_active ? '¿Marcar a '.$owner->full_name.' como inactivo? Su acceso al portal también se pausará.' : '¿Reactivar a '.$owner->full_name.'? Después podrás reactivar manualmente las mascotas que necesites.' }}"
+                                                >
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button
+                                                        type="submit"
+                                                        class="vetco-btn {{ $owner->is_active ? 'vetco-btn-outline' : 'vetco-btn-primary' }} text-xs py-1 px-2.5 min-h-[32px]"
+                                                        @if($owner->is_active) style="border-color: var(--status-danger); color: var(--status-danger);" @endif
+                                                    >
+                                                        {{ $owner->is_active ? 'Desactivar' : 'Reactivar' }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
                                     @endcan
                                 </td>
                             </tr>
@@ -130,36 +179,73 @@
 
             <div class="md:hidden divide-y" style="border-color: var(--border-subtle);">
                 @forelse($owners as $owner)
-                    <div class="p-4 space-y-2.5">
+                    <div class="p-4 space-y-2.5 {{ $owner->is_active ? '' : 'opacity-75' }}">
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                <div class="font-semibold">{{ $owner->full_name }}</div>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-semibold">{{ $owner->full_name }}</span>
+                                    @if(! $owner->is_active)
+                                        <x-ui.badge tone="warning">Inactivo</x-ui.badge>
+                                    @endif
+                                </div>
                                 <div class="text-xs" style="color: var(--text-muted);">{{ $owner->phone }} · {{ $owner->email ?: 'Sin correo' }}</div>
                             </div>
-                            <span class="vetco-badge" style="background: {{ $owner->portal_enabled ? 'var(--status-ok-bg)' : 'var(--surface-elevated)' }}; color: {{ $owner->portal_enabled ? 'var(--status-ok)' : 'var(--text-muted)' }};">
-                                {{ $owner->portal_enabled ? 'Portal' : 'Sin portal' }}
+                            <span class="vetco-badge" style="background: {{ $owner->portal_enabled && $owner->is_active ? 'var(--status-ok-bg)' : 'var(--surface-elevated)' }}; color: {{ $owner->portal_enabled && $owner->is_active ? 'var(--status-ok)' : 'var(--text-muted)' }};">
+                                {{ $owner->portal_enabled ? ($owner->is_active ? 'Portal' : 'Portal pausado') : 'Sin portal' }}
                             </span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             @foreach($owner->patients as $pet)
-                                <a href="{{ route('app.patients.show', $pet) }}" class="vetco-badge" style="background: var(--brand-primary-soft); color: var(--brand-primary);">{{ $pet->name }}</a>
+                                <a
+                                    href="{{ route('app.patients.show', $pet) }}"
+                                    class="vetco-badge"
+                                    style="{{ $pet->is_active
+                                        ? 'background: var(--brand-primary-soft); color: var(--brand-primary-light);'
+                                        : 'background: var(--surface-elevated); color: var(--text-muted);' }}"
+                                >
+                                    {{ $pet->name }}@if(! $pet->is_active) (Inactiva)@endif
+                                </a>
                             @endforeach
                         </div>
                         @can('update', $owner)
-                            <button type="button" class="vetco-btn vetco-btn-outline w-full text-xs" onclick="openOwnerModal({{ Js::from([
-                                'url' => route('app.owners.update', $owner),
-                                'full_name' => $owner->full_name,
-                                'document_id' => $owner->document_id,
-                                'phone' => $owner->phone,
-                                'secondary_phone' => $owner->secondary_phone,
-                                'email' => $owner->email,
-                                'address' => $owner->address,
-                                'tax_id' => $owner->tax_id,
-                                'tax_name' => $owner->tax_name,
-                                'notes' => $owner->notes,
-                                'portal_enabled' => $owner->portal_enabled,
-                                'has_user' => $owner->user_id !== null,
-                            ]) }})">Editar propietario</button>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" class="vetco-btn vetco-btn-outline text-xs" onclick="openOwnerModal({{ Js::from([
+                                    'url' => route('app.owners.update', $owner),
+                                    'full_name' => $owner->full_name,
+                                    'document_id' => $owner->document_id,
+                                    'phone' => $owner->phone,
+                                    'secondary_phone' => $owner->secondary_phone,
+                                    'email' => $owner->email,
+                                    'address' => $owner->address,
+                                    'tax_id' => $owner->tax_id,
+                                    'tax_name' => $owner->tax_name,
+                                    'notes' => $owner->notes,
+                                    'portal_enabled' => $owner->portal_enabled,
+                                    'has_user' => $owner->user_id !== null,
+                                ]) }})">Editar</button>
+
+                                @if($owner->is_active && $owner->active_patients_count > 0)
+                                    <button type="button" disabled class="vetco-btn vetco-btn-outline text-xs opacity-40 cursor-not-allowed" title="Desactiva primero sus mascotas activas">
+                                        Desactivar
+                                    </button>
+                                @else
+                                    <form
+                                        method="POST"
+                                        action="{{ route('app.owners.toggle-status', $owner) }}"
+                                        data-confirm="{{ $owner->is_active ? '¿Marcar a '.$owner->full_name.' como inactivo?' : '¿Reactivar a '.$owner->full_name.'?' }}"
+                                    >
+                                        @csrf
+                                        @method('PATCH')
+                                        <button
+                                            type="submit"
+                                            class="vetco-btn {{ $owner->is_active ? 'vetco-btn-outline' : 'vetco-btn-primary' }} w-full text-xs"
+                                            @if($owner->is_active) style="border-color: var(--status-danger); color: var(--status-danger);" @endif
+                                        >
+                                            {{ $owner->is_active ? 'Desactivar' : 'Reactivar' }}
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
                         @endcan
                     </div>
                 @empty
