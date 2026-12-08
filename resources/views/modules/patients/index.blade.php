@@ -159,7 +159,7 @@
                                 <td class="align-middle text-xs">
                                     <div class="font-semibold truncate">{{ $patient->ageLabel() }}</div>
                                     <div class="text-[11px] tabular-nums" style="color: var(--text-muted);">
-                                        {{ $patient->current_weight_kg ? number_format((float) $patient->current_weight_kg, 2).' kg' : 'Sin peso' }}
+                                        {{ $patient->formattedWeight() ?? 'Sin peso' }}
                                     </div>
                                 </td>
                                 <td class="align-middle text-xs">
@@ -259,7 +259,7 @@
                             </div>
                             <div>
                                 <strong class="font-extrabold" style="color: var(--text-primary);">Peso actual:</strong>
-                                <span class="font-medium" style="color: {{ $patient->resolvedCardVisualMode() === 'photo' ? 'var(--text-primary)' : 'var(--text-secondary)' }};">{{ $patient->current_weight_kg ? number_format((float) $patient->current_weight_kg, 2).' kg' : 'Sin registrar' }}</span>
+                                <span class="font-medium" style="color: {{ $patient->resolvedCardVisualMode() === 'photo' ? 'var(--text-primary)' : 'var(--text-secondary)' }};">{{ $patient->formattedWeight() ?? 'Sin registrar' }}</span>
                             </div>
                         </div>
 
@@ -389,8 +389,8 @@
                     </label>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1">Peso actual (kg)</label>
-                    <input type="number" step="any" min="0.01" max="1500" name="current_weight_kg" class="vetco-input" placeholder="12.50">
+                    <label class="block text-xs font-semibold mb-1">Peso actual</label>
+                    <x-ui.weight-input name="current_weight_kg" :value="old('current_weight_kg')" />
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1">Color / Capa</label>

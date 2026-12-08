@@ -55,8 +55,35 @@ class Patient extends Model
             'is_birth_date_estimated' => 'boolean',
             'is_deceased' => 'boolean',
             'is_active' => 'boolean',
-            'current_weight_kg' => 'decimal:2',
+            'current_weight_kg' => 'decimal:3',
         ];
+    }
+
+    public static function formatWeight(float|int|string|null $kg): ?string
+    {
+        if ($kg === null || $kg === '') {
+            return null;
+        }
+
+        $value = round((float) $kg, 3);
+        if ($value <= 0) {
+            return null;
+        }
+
+        if ($value < 1.0) {
+            $grams = (int) round($value * 1000);
+
+            return "{$grams} g";
+        }
+
+        $formatted = rtrim(rtrim(number_format($value, 3, '.', ''), '0'), '.');
+
+        return "{$formatted} kg";
+    }
+
+    public function formattedWeight(): ?string
+    {
+        return self::formatWeight($this->current_weight_kg);
     }
 
     public function scopeActive(Builder $query): Builder

@@ -155,4 +155,56 @@ class AuditAndPatientProfileTest extends TestCase
             ->assertSee('Paciente #'.$patient->id)
             ->assertSee('Fallecido');
     }
+
+    public function test_audit_logs_only_real_changes_and_filters_unchanged_values(): void
+    {
+        $admin = User::query()->where('email', 'admin@vetco.mx')->firstOrFail();
+
+        $this->actingAs($admin)->post(route('app.owners.store'), [
+            'full_name' => 'Daniel Rojas Tapia',
+            'phone' => '6181310551',
+            'portal_enabled' => '0',
+        ])->assertRedirect();
+
+        $owner = Owner::query()->withoutClinicScope()->where('full_name', 'Daniel Rojas Tapia')->firstOrFail();
+
+        // Editar nombre, teléfono y dirección dejando portal_enabled en No (sin cambio)
+        $this->actingAs($admin)->put(route('app.owners.update', $owner), [
+            'full_name' => 'Damaris Ramos Cortez',
+            'phone' => '6181831313',
+            'address' => 'Av. Universidad 120',
+            'portal_enabled' => '0',
+        ])->assertRedirect();
+
+        $log = \App\Modules\AuthRbac\Models\AuditLog::query()
+            ->where('event', 'owner.updated')
+            ->where('auditable_id', $owner->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertArrayHasKey('full_name', $log->new_values);
+        $this->assertArrayHasKey('phone', $log->new_values);
+        $this->assertArrayHasKey('address', $log->new_values);
+        $this->assertArrayNotHasKey('portal_enabled', $log->new_values);
+
+        // Incluso en registros históricos con valores repetidos (No -> No), AuditLogPresenter los filtra
+        $legacyLog = new \App\Modules\AuthRbac\Models\AuditLog([
+            'event' => 'owner.updated',
+            'auditable_type' => Owner::class,
+            'auditable_id' => $owner->id,
+            'old_values' => ['full_name' => 'A', 'portal_enabled' => false, 'sale_price' => 100],
+            'new_values' => ['full_name' => 'B', 'portal_enabled' => false, 'sale_price' => 150.5],
+        ]);
+
+        $presented = \App\Modules\AuthRbac\Support\AuditLogPresenter::present($legacyLog);
+        $fields = array_column($presented['changes'], 'field');
+
+        $this->assertContains('Nombre completo', $fields);
+        $this->assertContains('Precio venta', $fields);
+        $this->assertNotContains('Portal habilitado', $fields);
+
+        $priceRow = collect($presented['changes'])->firstWhere('field', 'Precio venta');
+        $this->assertSame('$100.00', $priceRow['old']);
+        $this->assertSame('$150.50', $priceRow['new']);
+    }
 }

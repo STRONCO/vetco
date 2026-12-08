@@ -26,8 +26,8 @@
                     @endif
                     <span class="vetco-badge" style="background: var(--brand-primary-soft); color: var(--brand-primary-light);">{{ $patient->species }}</span>
                     <span class="vetco-badge" style="background: var(--surface-elevated); color: var(--text-secondary);">{{ $patient->sex }} · {{ $patient->ageLabel() }}</span>
-                    @if($patient->current_weight_kg)
-                        <span class="vetco-badge" style="background: var(--status-ok-bg); color: var(--status-ok);">{{ number_format((float) $patient->current_weight_kg, 2) }} kg</span>
+                    @if($patient->formattedWeight())
+                        <span class="vetco-badge" style="background: var(--status-ok-bg); color: var(--status-ok);">{{ $patient->formattedWeight() }}</span>
                     @endif
                     @if($patient->blood_type)
                         <span class="vetco-badge" style="background: var(--status-info-bg); color: var(--status-info);">Sangre: {{ $patient->blood_type }}</span>
@@ -148,7 +148,7 @@
                         </div>
                         <div class="font-semibold">
                             @if($log->log_type === 'weight')
-                                {{ number_format((float) $log->weight_kg, 2) }} kg
+                                {{ $log->formattedWeight() ?? '—' }}
                             @else
                                 {{ $log->product_name }} {{ $log->brand ? '('.$log->brand.')' : '' }}
                             @endif
@@ -209,8 +209,8 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1">Peso (kg) (si aplica)</label>
-                    <input type="number" step="any" min="0.05" name="weight_kg" class="vetco-input">
+                    <label class="block text-xs font-semibold mb-1">Peso (si aplica)</label>
+                    <x-ui.weight-input name="weight_kg" :value="old('weight_kg')" />
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1">Notas</label>
@@ -280,8 +280,8 @@
                     </label>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1">Peso actual (kg)</label>
-                    <input type="number" step="any" name="current_weight_kg" value="{{ $patient->current_weight_kg }}" class="vetco-input">
+                    <label class="block text-xs font-semibold mb-1">Peso actual</label>
+                    <x-ui.weight-input name="current_weight_kg" :value="old('current_weight_kg', $patient->current_weight_kg)" />
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1">Color / Capa</label>

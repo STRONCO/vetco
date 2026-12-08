@@ -4,6 +4,7 @@ namespace App\Modules\Appointments\Actions;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Modules\Appointments\Models\Appointment;
 use App\Modules\Appointments\Services\OverlapDetectorService;
 use App\Modules\Patients\Models\Patient;
@@ -69,18 +70,29 @@ class SaveAppointmentAction
 
             if ($isNew) {
                 $appointment = Appointment::query()->create($payload);
-                $this->auditLogger->log('appointment.created', $appointment, newValues: [
+                $this->auditLogger->log('appointment.created', $appointment, newValues: array_filter([
                     'patient_id' => $patient->id,
-                    'scheduled_start' => $start->toDateTimeString(),
+                    'scheduled_start' => $start->format('Y-m-d H:i'),
+                    'duration_min' => $duration,
+                    'priority' => $appointment->priority,
                     'status' => $appointment->status,
-                ]);
+                    'reason' => $appointment->reason,
+                ], static fn ($v): bool => $v !== null && $v !== ''));
             } else {
-                $old = ['scheduled_start' => $appointment->scheduled_start?->toDateTimeString(), 'status' => $appointment->status];
+                $trackedKeys = [
+                    'patient_id', 'veterinarian_id', 'appointment_type_id',
+                    'scheduled_start', 'duration_min', 'priority', 'status',
+                    'reason', 'internal_notes', 'is_shared_with_owner',
+                ];
+                $before = AuditDiff::snapshot($appointment, $trackedKeys);
                 $appointment->update($payload);
-                $this->auditLogger->log('appointment.updated', $appointment, oldValues: $old, newValues: [
-                    'scheduled_start' => $start->toDateTimeString(),
-                    'status' => $appointment->status,
-                ]);
+                $appointment->refresh();
+                $after = AuditDiff::snapshot($appointment, $trackedKeys);
+                [$oldDiff, $newDiff] = AuditDiff::between($before, $after, $trackedKeys);
+
+                if ($oldDiff !== [] || $newDiff !== []) {
+                    $this->auditLogger->log('appointment.updated', $appointment, oldValues: $oldDiff, newValues: $newDiff);
+                }
             }
 
             return $appointment;

@@ -38,9 +38,14 @@ class PatientPreventiveLog extends Model
         return [
             'applied_at' => 'date',
             'next_due_at' => 'date',
-            'weight_kg' => 'decimal:2',
+            'weight_kg' => 'decimal:3',
             'is_shared_with_owner' => 'boolean',
         ];
+    }
+
+    public function formattedWeight(): ?string
+    {
+        return Patient::formatWeight($this->weight_kg);
     }
 
     public function patient(): BelongsTo

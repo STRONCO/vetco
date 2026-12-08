@@ -147,8 +147,8 @@
                     />
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1.5">Peso en consulta (kg)</label>
-                    <input type="number" step="any" min="0.01" max="1500" id="clinical-weight" name="patient_weight_kg" value="{{ old('patient_weight_kg', $record?->patient_weight_kg ?? $selectedPatient?->current_weight_kg) }}" class="vetco-input" placeholder="Ej. 14.5">
+                    <label class="block text-xs font-semibold mb-1.5">Peso en consulta</label>
+                    <x-ui.weight-input id="clinical-weight" name="patient_weight_kg" :value="old('patient_weight_kg', $record?->patient_weight_kg ?? $selectedPatient?->current_weight_kg)" placeholder-kg="Ej. 14.500" />
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1.5">Estado del documento</label>
@@ -716,7 +716,7 @@
             }
             const weightInput = document.getElementById('clinical-weight');
             if (meta.weight && weightInput && !weightInput.value) {
-                weightInput.value = meta.weight;
+                weightInput.dispatchEvent(new CustomEvent('weight-input:set-kg', { detail: { kg: meta.weight } }));
             }
             const reproInput = document.getElementById('clinical-repro');
             if (meta.repro && reproInput) {

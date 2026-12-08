@@ -28,7 +28,7 @@ class StorePreventiveLogRequest extends FormRequest
             'product_name' => ['required_unless:log_type,weight', 'nullable', 'string', 'max:150'],
             'brand' => ['nullable', 'string', 'max:100'],
             'batch_number' => ['nullable', 'string', 'max:80'],
-            'weight_kg' => ['required_if:log_type,weight', 'nullable', 'numeric', 'min:0.05', 'max:1500'],
+            'weight_kg' => ['required_if:log_type,weight', 'nullable', 'numeric', 'min:0.001', 'max:1500'],
             'notes' => ['nullable', 'string', 'max:255'],
             'is_shared_with_owner' => ['nullable', 'boolean'],
         ];

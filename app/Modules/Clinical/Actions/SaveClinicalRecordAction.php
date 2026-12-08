@@ -4,6 +4,7 @@ namespace App\Modules\Clinical\Actions;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Core\Support\FolioGenerator;
 use App\Modules\Appointments\Models\Appointment;
 use App\Modules\Clinical\Models\ClinicalComplementaryExam;
@@ -88,6 +89,15 @@ class SaveClinicalRecordAction
                 'shared_at' => $shareWithOwner ? ($record?->shared_at ?? now()) : null,
             ];
 
+            $trackedClinicalKeys = [
+                'consultation_date', 'patient_id', 'veterinarian_id', 'patient_weight_kg',
+                'vet_name_snapshot', 'vet_license_snapshot', 'chief_complaint',
+                'vital_fr', 'vital_fc', 'vital_temp', 'vital_attitude',
+                'organ_findings', 'diagnostic_test_findings', 'final_diagnosis',
+                'status', 'is_shared_with_owner', 'owner_summary',
+            ];
+            $clinicalBefore = $isNew ? [] : AuditDiff::snapshot($record, $trackedClinicalKeys);
+
             if ($isNew) {
                 $consultDate = \Carbon\Carbon::parse((string) $data['consultation_date']);
                 $payload['record_number'] = $this->folioGenerator->nextDaily(
@@ -101,6 +111,7 @@ class SaveClinicalRecordAction
                 $record = ClinicalRecord::query()->create($payload);
             } else {
                 $record->update($payload);
+                $record->refresh();
             }
 
             // Sincronizar Sección 5: 12 Órganos y Sistemas
@@ -224,16 +235,40 @@ class SaveClinicalRecordAction
                 'created_at' => now(),
             ]);
 
-            $this->auditLogger->log(
-                event: $isNew ? 'clinical_record.created' : 'clinical_record.updated',
-                auditable: $record,
-                newValues: [
-                    'record_number' => $record->record_number,
-                    'patient_id' => $record->patient_id,
-                    'version' => $nextVersion,
-                    'is_shared_with_owner' => $record->is_shared_with_owner,
-                ]
-            );
+            if ($isNew) {
+                $this->auditLogger->log(
+                    event: 'clinical_record.created',
+                    auditable: $record,
+                    newValues: array_filter([
+                        'record_number' => $record->record_number,
+                        'patient_id' => $record->patient_id,
+                        'status' => $record->status,
+                        'chief_complaint' => $record->chief_complaint,
+                        'final_diagnosis' => $record->final_diagnosis,
+                        'is_shared_with_owner' => $record->is_shared_with_owner,
+                    ], static fn ($v): bool => $v !== null && $v !== '')
+                );
+            } else {
+                $clinicalAfter = AuditDiff::snapshot($record, $trackedClinicalKeys);
+                [$oldDiff, $newDiff] = AuditDiff::between($clinicalBefore, $clinicalAfter, $trackedClinicalKeys);
+                $changeReason = trim((string) ($data['change_reason'] ?? ''));
+                if ($changeReason !== '') {
+                    $newDiff['change_reason'] = $changeReason;
+                }
+                if ($oldDiff === [] && $newDiff === []) {
+                    $newDiff = [
+                        'record_number' => $record->record_number,
+                        'version' => $nextVersion,
+                    ];
+                }
+
+                $this->auditLogger->log(
+                    event: 'clinical_record.updated',
+                    auditable: $record,
+                    oldValues: $oldDiff ?: null,
+                    newValues: $newDiff
+                );
+            }
 
             return $record;
         });

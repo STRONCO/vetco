@@ -62,7 +62,7 @@
                 <section class="vetco-card p-5 space-y-3">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color: var(--brand-primary);">Constantes y Examen Físico</h3>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                        <div class="rounded-lg p-2.5 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);"><span style="color: var(--text-muted);">Peso</span><strong class="block text-sm">{{ $record->patient_weight_kg ? $record->patient_weight_kg.' kg' : '—' }}</strong></div>
+                        <div class="rounded-lg p-2.5 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);"><span style="color: var(--text-muted);">Peso</span><strong class="block text-sm">{{ $record->formattedWeight() ?? '—' }}</strong></div>
                         <div class="rounded-lg p-2.5 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);"><span style="color: var(--text-muted);">F. Resp</span><strong class="block text-sm">{{ $record->vital_fr ? $record->vital_fr.' /rpm' : '—' }}</strong></div>
                         <div class="rounded-lg p-2.5 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);"><span style="color: var(--text-muted);">F. Card</span><strong class="block text-sm">{{ $record->vital_fc ? $record->vital_fc.' /lpm' : '—' }}</strong></div>
                         <div class="rounded-lg p-2.5 border" style="background: var(--surface-subtle); border-color: var(--border-subtle);"><span style="color: var(--text-muted);">Temp</span><strong class="block text-sm">{{ $record->vital_temp ? $record->vital_temp.' °C' : '—' }}</strong></div>

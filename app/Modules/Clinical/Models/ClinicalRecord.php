@@ -69,11 +69,16 @@ class ClinicalRecord extends Model
     {
         return [
             'consultation_date' => 'date',
-            'patient_weight_kg' => 'decimal:2',
+            'patient_weight_kg' => 'decimal:3',
             'vital_temp' => 'decimal:1',
             'is_shared_with_owner' => 'boolean',
             'shared_at' => 'datetime',
         ];
+    }
+
+    public function formattedWeight(): ?string
+    {
+        return Patient::formatWeight($this->patient_weight_kg);
     }
 
     public function branch(): BelongsTo

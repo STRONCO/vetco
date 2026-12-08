@@ -1277,6 +1277,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         el.checked = String(el.value) === String(value);
                     } else if (type !== 'file' && type !== 'password') {
                         el.value = String(value ?? '');
+                        if (el.hasAttribute('data-weight-hidden')) {
+                            el.dispatchEvent(new CustomEvent('weight-input:set-kg', { detail: { kg: el.value } }));
+                        }
                     }
                 });
             });
@@ -1360,4 +1363,150 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch (_) {}
         }
     });
+
+    // 15. Inputs de peso precisos con selector kg / g (3 decimales en kg, enteros 1–999 en g)
+    const formatKgTrim = (kg) => {
+        if (!Number.isFinite(kg) || kg <= 0) return '';
+        return kg.toFixed(3).replace(/\.?0+$/, '');
+    };
+
+    const initWeightInput = (root) => {
+        if (!root || root.dataset.weightBound === '1') return;
+        root.dataset.weightBound = '1';
+
+        const hidden = root.querySelector('[data-weight-hidden]');
+        const display = root.querySelector('[data-weight-display]');
+        const hint = root.querySelector('[data-weight-hint]');
+        const unitBtns = root.querySelectorAll('[data-weight-unit]');
+        let unit = root.dataset.unit === 'g' ? 'g' : 'kg';
+
+        const syncUnitButtons = () => {
+            root.dataset.unit = unit;
+            unitBtns.forEach((btn) => {
+                const active = btn.dataset.weightUnit === unit;
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                btn.style.backgroundColor = active ? 'var(--brand-primary)' : 'transparent';
+                btn.style.color = active ? 'var(--brand-primary-ink)' : 'var(--text-muted)';
+            });
+            display.inputMode = unit === 'g' ? 'numeric' : 'decimal';
+            display.placeholder = unit === 'g'
+                ? (root.dataset.placeholderG || 'Ej. 50 (1–999)')
+                : (root.dataset.placeholderKg || 'Ej. 12.500');
+        };
+
+        const syncFromDisplay = () => {
+            let raw = String(display.value || '').replace(/,/g, '.');
+
+            if (unit === 'g') {
+                raw = raw.replace(/[^0-9]/g, '').slice(0, 3);
+                if (display.value !== raw) display.value = raw;
+                const grams = parseInt(raw, 10);
+                if (!Number.isNaN(grams) && grams > 0) {
+                    const kg = Math.round(grams) / 1000;
+                    hidden.value = formatKgTrim(kg);
+                    if (hint) {
+                        hint.style.color = 'var(--text-muted)';
+                        hint.textContent = `= ${kg.toFixed(3)} kg`;
+                    }
+                } else {
+                    hidden.value = '';
+                    if (hint) {
+                        hint.style.color = 'var(--text-muted)';
+                        hint.textContent = 'Ingresa de 1 a 999 gramos';
+                    }
+                }
+            } else {
+                raw = raw.replace(/[^0-9.]/g, '');
+                const dotIdx = raw.indexOf('.');
+                if (dotIdx !== -1) {
+                    raw = raw.slice(0, dotIdx) + '.' + raw.slice(dotIdx + 1).replace(/\./g, '').slice(0, 3);
+                }
+                if (display.value !== raw) display.value = raw;
+                const kg = parseFloat(raw);
+                if (!Number.isNaN(kg) && kg > 0) {
+                    const roundedKg = Math.round(kg * 1000) / 1000;
+                    hidden.value = formatKgTrim(roundedKg);
+                    if (hint) {
+                        hint.style.color = 'var(--text-muted)';
+                        if (roundedKg < 1) {
+                            hint.textContent = `= ${Math.round(roundedKg * 1000)} g`;
+                        } else {
+                            const wholeKg = Math.floor(roundedKg);
+                            const remGrams = Math.round((roundedKg - wholeKg) * 1000);
+                            hint.textContent = remGrams > 0 ? `= ${wholeKg} kg ${remGrams} g` : '';
+                        }
+                    }
+                } else {
+                    hidden.value = '';
+                    if (hint) {
+                        hint.style.color = 'var(--text-muted)';
+                        hint.textContent = '';
+                    }
+                }
+            }
+        };
+
+        const setFromKg = (kgRaw) => {
+            const kg = parseFloat(kgRaw);
+            if (Number.isNaN(kg) || kg <= 0) {
+                hidden.value = '';
+                display.value = '';
+                syncUnitButtons();
+                syncFromDisplay();
+                return;
+            }
+            const roundedKg = Math.round(kg * 1000) / 1000;
+            if (roundedKg < 1) {
+                unit = 'g';
+                display.value = String(Math.round(roundedKg * 1000));
+            } else {
+                unit = 'kg';
+                display.value = formatKgTrim(roundedKg);
+            }
+            syncUnitButtons();
+            syncFromDisplay();
+        };
+
+        hidden.addEventListener('weight-input:set-kg', (e) => {
+            setFromKg(e.detail?.kg);
+        });
+
+        unitBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const nextUnit = btn.dataset.weightUnit === 'g' ? 'g' : 'kg';
+                if (nextUnit === unit) return;
+
+                const currentKg = parseFloat(hidden.value);
+                if (nextUnit === 'g') {
+                    if (!Number.isNaN(currentKg) && currentKg >= 1) {
+                        if (hint) {
+                            hint.style.color = 'var(--status-warn)';
+                            hint.textContent = 'Para 1 kg o más usa la unidad kg.';
+                        }
+                        return;
+                    }
+                    unit = 'g';
+                    display.value = (!Number.isNaN(currentKg) && currentKg > 0)
+                        ? String(Math.round(currentKg * 1000))
+                        : '';
+                } else {
+                    unit = 'kg';
+                    display.value = (!Number.isNaN(currentKg) && currentKg > 0)
+                        ? formatKgTrim(currentKg)
+                        : '';
+                }
+
+                syncUnitButtons();
+                syncFromDisplay();
+                display.focus();
+            });
+        });
+
+        display.addEventListener('input', syncFromDisplay);
+
+        syncUnitButtons();
+        syncFromDisplay();
+    };
+
+    document.querySelectorAll('[data-weight-input]').forEach(initWeightInput);
 });

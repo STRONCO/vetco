@@ -4,6 +4,7 @@ namespace App\Modules\Patients\Actions;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Core\Services\MediaOptimizerService;
 use App\Modules\Patients\Models\Patient;
 use App\Modules\Patients\Models\PatientPreventiveLog;
@@ -106,37 +107,28 @@ class SavePatientAction
                     'color', 'current_weight_kg', 'microchip_number', 'reproductive_status', 'blood_type',
                     'allergies', 'chronic_conditions', 'card_visual_mode', 'is_deceased', 'deceased_at',
                 ];
-                $oldSnapshot = [];
-                foreach ($trackedKeys as $key) {
-                    $val = $patient->{$key};
-                    $oldSnapshot[$key] = $val instanceof \Carbon\CarbonInterface ? $val->toDateString() : $val;
-                }
+                $before = AuditDiff::snapshot($patient, $trackedKeys);
 
                 $patient->update($payload);
                 $patient->refresh();
 
-                $oldDiff = [];
-                $newDiff = [];
-                foreach ($trackedKeys as $key) {
-                    $newVal = $patient->{$key};
-                    $normalizedNew = $newVal instanceof \Carbon\CarbonInterface ? $newVal->toDateString() : $newVal;
-                    if ((string) ($oldSnapshot[$key] ?? '') !== (string) ($normalizedNew ?? '')) {
-                        $oldDiff[$key] = $oldSnapshot[$key];
-                        $newDiff[$key] = $normalizedNew;
-                    }
-                }
+                $after = AuditDiff::snapshot($patient, $trackedKeys);
+                [$oldDiff, $newDiff] = AuditDiff::between($before, $after, $trackedKeys);
+
                 if ($avatarFile !== null) {
                     $newDiff['avatar'] = 'Foto actualizada';
                 } elseif ($removeAvatar) {
                     $newDiff['avatar'] = 'Foto eliminada';
                 }
 
-                $this->auditLogger->log(
-                    'patient.updated',
-                    $patient,
-                    oldValues: $oldDiff ?: null,
-                    newValues: $newDiff ?: ['name' => $patient->name]
-                );
+                if ($oldDiff !== [] || $newDiff !== []) {
+                    $this->auditLogger->log(
+                        'patient.updated',
+                        $patient,
+                        oldValues: $oldDiff ?: null,
+                        newValues: $newDiff
+                    );
+                }
             }
 
             if ($newWeight !== null && ($isNew || (float) $previousWeight !== $newWeight)) {

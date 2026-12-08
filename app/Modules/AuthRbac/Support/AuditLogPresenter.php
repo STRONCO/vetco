@@ -201,13 +201,22 @@ final class AuditLogPresenter
 
         $rows = [];
         foreach ($keys as $key) {
+            $keyStr = (string) $key;
             $hasOld = array_key_exists($key, $old);
             $hasNew = array_key_exists($key, $new);
 
+            $formattedOld = $hasOld ? self::formatScalar($old[$key], $keyStr) : null;
+            $formattedNew = $hasNew ? self::formatScalar($new[$key], $keyStr) : null;
+
+            // Omitir filas sin cambio real (ej. "No → No" o mismo valor en registros previos)
+            if ($hasOld && $hasNew && $formattedOld === $formattedNew) {
+                continue;
+            }
+
             $rows[] = [
-                'field' => self::fieldLabel((string) $key),
-                'old' => $hasOld ? self::formatScalar($old[$key]) : null,
-                'new' => $hasNew ? self::formatScalar($new[$key]) : null,
+                'field' => self::fieldLabel($keyStr),
+                'old' => $formattedOld,
+                'new' => $formattedNew,
             ];
         }
 
@@ -217,8 +226,10 @@ final class AuditLogPresenter
     private static function fieldLabel(string $key): string
     {
         $labels = [
+            // Pacientes y propietarios
             'name' => 'Nombre',
             'full_name' => 'Nombre completo',
+            'document_id' => 'Documento / Identificación',
             'species' => 'Especie',
             'breed' => 'Raza',
             'sex' => 'Sexo',
@@ -226,6 +237,7 @@ final class AuditLogPresenter
             'birth_date' => 'Fecha nacimiento',
             'is_birth_date_estimated' => 'Fecha estimada',
             'current_weight_kg' => 'Peso (kg)',
+            'patient_weight_kg' => 'Peso en consulta',
             'microchip_number' => 'Microchip',
             'blood_type' => 'Tipo sanguíneo',
             'reproductive_status' => 'Estado reproductivo',
@@ -238,36 +250,91 @@ final class AuditLogPresenter
             'owner_id' => 'Propietario ID',
             'patient_id' => 'Paciente ID',
             'phone' => 'Teléfono',
+            'secondary_phone' => 'Teléfono secundario',
             'email' => 'Correo',
+            'address' => 'Dirección',
+            'tax_id' => 'RFC / ID Fiscal',
+            'tax_name' => 'Razón social fiscal',
+            'notes' => 'Notas',
             'is_active' => 'Activo',
             'portal_enabled' => 'Portal habilitado',
             'is_shared_with_owner' => 'Visible en portal',
+
+            // Citas
+            'scheduled_start' => 'Fecha y hora',
+            'duration_min' => 'Duración',
+            'priority' => 'Prioridad',
+            'veterinarian_id' => 'Veterinario ID',
+            'appointment_type_id' => 'Tipo de cita ID',
+            'internal_notes' => 'Notas internas',
             'status' => 'Estado',
+            'reason' => 'Motivo',
+
+            // Historias clínicas
             'record_number' => 'Folio HC',
+            'consultation_date' => 'Fecha de consulta',
+            'vet_name_snapshot' => 'Médico responsable',
+            'vet_license_snapshot' => 'Cédula / Matrícula',
+            'chief_complaint' => 'Motivo de consulta',
+            'vital_fr' => 'Frec. respiratoria',
+            'vital_fc' => 'Frec. cardíaca',
+            'vital_temp' => 'Temperatura (°C)',
+            'vital_attitude' => 'Actitud',
+            'organ_findings' => 'Hallazgos en órganos',
+            'diagnostic_test_findings' => 'Hallazgos de exámenes',
+            'final_diagnosis' => 'Diagnóstico final',
+            'owner_summary' => 'Resumen para propietario',
+            'change_reason' => 'Motivo de edición',
+            'version' => 'Versión',
+
+            // Hospitalización y jaulas
             'admission_number' => 'Folio ingreso',
-            'invoice_number' => 'Folio venta',
             'kennel_id' => 'Jaula ID',
             'previous_kennel_status' => 'Estado jaula anterior',
             'code' => 'Código',
             'ward' => 'Pabellón',
             'size' => 'Tamaño',
             'daily_rate' => 'Tarifa diaria',
-            'sku' => 'SKU',
-            'sale_price' => 'Precio venta',
-            'total' => 'Total',
-            'amount' => 'Monto',
-            'reason' => 'Motivo',
-            'change_reason' => 'Motivo de edición',
-            'timezone' => 'Zona horaria',
             'medication_name' => 'Medicamento',
             'administered_at' => 'Hora aplicación',
             'flowsheet_id' => 'Registro evolución ID',
+
+            // Inventario y ventas
+            'invoice_number' => 'Folio venta',
+            'category_id' => 'Categoría ID',
+            'sku' => 'SKU',
+            'barcode' => 'Código de barras',
+            'item_type' => 'Tipo de ítem',
+            'active_ingredient' => 'Principio activo',
+            'presentation' => 'Presentación',
+            'unit_of_measure' => 'Unidad de medida',
+            'cost_price' => 'Precio costo',
+            'sale_price' => 'Precio venta',
+            'tax_rate' => 'Impuesto / IVA',
+            'min_stock' => 'Stock mínimo',
+            'track_inventory' => 'Controla inventario',
+            'track_batches' => 'Controla lotes',
+            'requires_prescription' => 'Requiere receta',
+            'total' => 'Total',
+            'amount' => 'Monto',
+
+            // Configuración de clínica
+            'legal_name' => 'Razón social',
+            'country_code' => 'Lada / Código país',
+            'timezone' => 'Zona horaria',
+            'currency' => 'Moneda',
+            'branch_name' => 'Nombre de sucursal',
+            'branch_address' => 'Dirección de sucursal',
+            'branch_google_maps_url' => 'URL Google Maps',
+            'whatsapp_reminder_template' => 'Plantilla WhatsApp',
+            'auto_transition_in_progress' => 'Auto pasar a consulta',
+            'prompt_complete_on_save' => 'Sugerir completar cita',
         ];
 
         return $labels[$key] ?? ucfirst(str_replace('_', ' ', $key));
     }
 
-    private static function formatScalar(mixed $value): string
+    private static function formatScalar(mixed $value, string $key = ''): string
     {
         if ($value === null || $value === '') {
             return '—';
@@ -285,6 +352,33 @@ final class AuditLogPresenter
 
         $str = trim((string) $value);
 
+        // Formato amigable para montos, porcentajes, duración y peso
+        if (is_numeric($str)) {
+            if (in_array($key, ['sale_price', 'cost_price', 'daily_rate', 'total', 'amount'], true)) {
+                return '$'.number_format((float) $str, 2);
+            }
+            if ($key === 'tax_rate') {
+                return rtrim(rtrim(number_format((float) $str, 2, '.', ''), '0'), '.').'%';
+            }
+            if ($key === 'duration_min') {
+                return ((int) $str).' min';
+            }
+            if (in_array($key, ['current_weight_kg', 'patient_weight_kg'], true)) {
+                return rtrim(rtrim(number_format((float) $str, 2, '.', ''), '0'), '.').' kg';
+            }
+        }
+
+        // Formato legible para fechas ISO (YYYY-MM-DD o YYYY-MM-DD HH:MM[:SS])
+        if (preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/', $str) === 1) {
+            try {
+                $dt = \Carbon\Carbon::parse($str);
+
+                return str_contains($str, ':') ? $dt->format('d/m/Y H:i') : $dt->format('d/m/Y');
+            } catch (\Throwable) {
+                // Continuar con el valor original
+            }
+        }
+
         return match ($str) {
             'photo' => 'Foto de mascota',
             'system' => 'Ilustración del sistema',
@@ -298,6 +392,21 @@ final class AuditLogPresenter
             'maintenance' => 'Mantenimiento',
             'finalized' => 'Finalizada',
             'draft' => 'Borrador',
+            'programada' => 'Programada',
+            'confirmada' => 'Confirmada',
+            'en_consulta' => 'En consulta',
+            'completada' => 'Completada',
+            'cancelada' => 'Cancelada',
+            'no_asistio' => 'No asistió',
+            'normal' => 'Normal',
+            'urgente' => 'Urgente',
+            'alta' => 'Alta',
+            'baja' => 'Baja',
+            'medication' => 'Medicamento',
+            'clinical_service' => 'Servicio clínico',
+            'supply' => 'Insumo / Material',
+            'food' => 'Alimento',
+            'accessory' => 'Accesorio',
             default => mb_strlen($str) > 90 ? mb_substr($str, 0, 87).'...' : $str,
         };
     }

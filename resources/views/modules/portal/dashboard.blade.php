@@ -186,9 +186,9 @@
                                                 </button>
                                             </form>
                                         @endif
-                                        @if($pet->current_weight_kg)
+                                        @if($pet->formattedWeight())
                                             <span class="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums border" style="background: var(--surface-subtle); border-color: var(--border-subtle);">
-                                                {{ number_format((float) $pet->current_weight_kg, 2) }} kg
+                                                {{ $pet->formattedWeight() }}
                                             </span>
                                         @endif
                                     </div>

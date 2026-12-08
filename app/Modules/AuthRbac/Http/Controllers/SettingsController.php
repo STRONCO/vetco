@@ -4,6 +4,7 @@ namespace App\Modules\AuthRbac\Http\Controllers;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Http\Controllers\Controller;
 use App\Modules\AuthRbac\Http\Requests\UpdateClinicSettingsRequest;
 use App\Modules\AuthRbac\Models\ClinicSetting;
@@ -82,6 +83,12 @@ class SettingsController extends Controller
         $branch = $context->branch();
         $data = $request->validated();
 
+        $trackedClinicKeys = [
+            'name', 'legal_name', 'tax_id', 'country_code', 'phone',
+            'email', 'address', 'timezone', 'currency',
+        ];
+        $clinicBefore = AuditDiff::snapshot($clinic, $trackedClinicKeys);
+
         $clinic->update([
             'name' => trim((string) $data['name']),
             'legal_name' => $data['legal_name'] ?? null,
@@ -93,13 +100,30 @@ class SettingsController extends Controller
             'timezone' => $data['timezone'],
             'currency' => $data['currency'],
         ]);
+        $clinic->refresh();
+        $clinicAfter = AuditDiff::snapshot($clinic, $trackedClinicKeys);
+        [$oldDiff, $newDiff] = AuditDiff::between($clinicBefore, $clinicAfter, $trackedClinicKeys);
 
         if ($branch !== null) {
+            $branchBefore = [
+                'branch_name' => $branch->name,
+                'branch_address' => $branch->address,
+                'branch_google_maps_url' => $branch->google_maps_url,
+            ];
             $branch->update([
                 'name' => trim((string) $data['branch_name']),
                 'address' => $data['branch_address'] ?? null,
                 'google_maps_url' => $data['branch_google_maps_url'] ?? null,
             ]);
+            $branch->refresh();
+            $branchAfter = [
+                'branch_name' => $branch->name,
+                'branch_address' => $branch->address,
+                'branch_google_maps_url' => $branch->google_maps_url,
+            ];
+            [$bOld, $bNew] = AuditDiff::between($branchBefore, $branchAfter);
+            $oldDiff = array_merge($oldDiff, $bOld);
+            $newDiff = array_merge($newDiff, $bNew);
         }
 
         $kv = [
@@ -108,14 +132,29 @@ class SettingsController extends Controller
             'prompt_complete_on_save' => ['value' => ! empty($data['prompt_complete_on_save']) ? '1' : '0', 'type' => 'boolean'],
         ];
 
+        $existingSettings = ClinicSetting::query()
+            ->where('clinic_id', $clinic->id)
+            ->whereIn('setting_key', array_keys($kv))
+            ->pluck('setting_value', 'setting_key')
+            ->all();
+
         foreach ($kv as $key => $cfg) {
+            $prevVal = $existingSettings[$key] ?? null;
+            $nextVal = $cfg['value'];
+            if ((string) ($prevVal ?? '') !== (string) $nextVal) {
+                $oldDiff[$key] = $cfg['type'] === 'boolean' ? ($prevVal === '1') : $prevVal;
+                $newDiff[$key] = $cfg['type'] === 'boolean' ? ($nextVal === '1') : $nextVal;
+            }
+
             ClinicSetting::query()->updateOrCreate(
                 ['clinic_id' => $clinic->id, 'setting_key' => $key],
                 ['setting_value' => $cfg['value'], 'value_type' => $cfg['type']]
             );
         }
 
-        $auditLogger->log('clinic.settings_updated', $clinic, newValues: ['name' => $clinic->name, 'timezone' => $clinic->timezone]);
+        if ($oldDiff !== [] || $newDiff !== []) {
+            $auditLogger->log('clinic.settings_updated', $clinic, oldValues: $oldDiff ?: null, newValues: $newDiff);
+        }
 
         return redirect()->route('app.settings.index')
             ->with('toast', ['type' => 'success', 'message' => 'Configuración de clínica y plantillas actualizada.']);

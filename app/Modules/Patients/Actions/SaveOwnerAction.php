@@ -4,6 +4,7 @@ namespace App\Modules\Patients\Actions;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Models\User;
 use App\Modules\AuthRbac\Support\RoleCatalog;
 use App\Modules\Patients\Models\Owner;
@@ -99,11 +100,26 @@ class SaveOwnerAction
 
             if ($isNew) {
                 $owner = Owner::query()->create($payload);
-                $this->auditLogger->log('owner.created', $owner, newValues: ['full_name' => $owner->full_name, 'portal_enabled' => $portalEnabled]);
+                $this->auditLogger->log('owner.created', $owner, newValues: array_filter([
+                    'full_name' => $owner->full_name,
+                    'phone' => $owner->phone,
+                    'email' => $owner->email,
+                    'portal_enabled' => $portalEnabled,
+                ], static fn ($v): bool => $v !== null && $v !== ''));
             } else {
-                $old = ['full_name' => $owner->full_name, 'phone' => $owner->phone, 'portal_enabled' => $owner->portal_enabled];
+                $trackedKeys = [
+                    'full_name', 'document_id', 'phone', 'secondary_phone', 'email',
+                    'address', 'tax_id', 'tax_name', 'notes', 'portal_enabled',
+                ];
+                $before = AuditDiff::snapshot($owner, $trackedKeys);
                 $owner->update($payload);
-                $this->auditLogger->log('owner.updated', $owner, oldValues: $old, newValues: ['full_name' => $owner->full_name, 'phone' => $owner->phone, 'portal_enabled' => $portalEnabled]);
+                $owner->refresh();
+                $after = AuditDiff::snapshot($owner, $trackedKeys);
+                [$oldDiff, $newDiff] = AuditDiff::between($before, $after, $trackedKeys);
+
+                if ($oldDiff !== [] || $newDiff !== []) {
+                    $this->auditLogger->log('owner.updated', $owner, oldValues: $oldDiff, newValues: $newDiff);
+                }
             }
 
             return $owner;

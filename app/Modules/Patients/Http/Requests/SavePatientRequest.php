@@ -38,7 +38,7 @@ class SavePatientRequest extends FormRequest
             'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
             'is_birth_date_estimated' => ['nullable', 'boolean'],
             'color' => ['nullable', 'string', 'max:100'],
-            'current_weight_kg' => ['nullable', 'numeric', 'min:0.01', 'max:1500'],
+            'current_weight_kg' => ['nullable', 'numeric', 'min:0.001', 'max:1500'],
             'microchip_number' => [
                 'nullable',
                 'string',

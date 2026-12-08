@@ -126,7 +126,7 @@
             <td style="width: 28%;">
                 <span class="label">N.° Historia:</span> {{ $record->record_number }}<br>
                 <span class="label">Fecha:</span> {{ $record->consultation_date->format('d/m/Y') }}<br>
-                <span class="label">Peso:</span> {{ $record->patient_weight_kg ? $record->patient_weight_kg.' kg' : '—' }}
+                <span class="label">Peso:</span> {{ $record->formattedWeight() ?? '—' }}
             </td>
         </tr>
     </table>

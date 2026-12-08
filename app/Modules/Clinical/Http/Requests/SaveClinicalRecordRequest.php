@@ -32,7 +32,7 @@ class SaveClinicalRecordRequest extends FormRequest
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('clinic_id', $clinicId)->whereNull('deleted_at')],
             'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('clinic_id', $clinicId)->whereNull('deleted_at')],
             'veterinarian_id' => ['required', 'integer', Rule::exists('users', 'id')->whereNull('deleted_at')],
-            'patient_weight_kg' => ['nullable', 'numeric', 'min:0.01', 'max:1500'],
+            'patient_weight_kg' => ['nullable', 'numeric', 'min:0.001', 'max:1500'],
             'vet_name_snapshot' => [$isDraft ? 'nullable' : 'required', 'string', 'max:150'],
             'vet_license_snapshot' => [$isDraft ? 'nullable' : 'required', 'string', 'max:60'],
 

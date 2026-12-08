@@ -4,6 +4,7 @@ namespace App\Modules\Inventory\Actions;
 
 use App\Core\Context\ClinicContext;
 use App\Core\Services\AuditLogger;
+use App\Core\Support\AuditDiff;
 use App\Modules\Inventory\Models\Product;
 use App\Modules\Inventory\Services\StockLedgerService;
 use Illuminate\Support\Facades\DB;
@@ -64,10 +65,28 @@ class SaveProductAction
                         notes: 'Inventario inicial al registrar producto'
                     );
                 }
-                $this->auditLogger->log('product.created', $product, newValues: ['sku' => $product->sku, 'name' => $product->name]);
+                $this->auditLogger->log('product.created', $product, newValues: array_filter([
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'item_type' => $product->item_type,
+                    'sale_price' => $product->sale_price,
+                ], static fn ($v): bool => $v !== null && $v !== ''));
             } else {
+                $trackedKeys = [
+                    'category_id', 'sku', 'barcode', 'name', 'item_type',
+                    'active_ingredient', 'presentation', 'unit_of_measure',
+                    'cost_price', 'sale_price', 'tax_rate', 'min_stock',
+                    'track_inventory', 'track_batches', 'requires_prescription', 'is_active',
+                ];
+                $before = AuditDiff::snapshot($product, $trackedKeys);
                 $product->update($payload);
-                $this->auditLogger->log('product.updated', $product, newValues: ['sku' => $product->sku, 'sale_price' => $product->sale_price]);
+                $product->refresh();
+                $after = AuditDiff::snapshot($product, $trackedKeys);
+                [$oldDiff, $newDiff] = AuditDiff::between($before, $after, $trackedKeys);
+
+                if ($oldDiff !== [] || $newDiff !== []) {
+                    $this->auditLogger->log('product.updated', $product, oldValues: $oldDiff, newValues: $newDiff);
+                }
             }
 
             return $product;
